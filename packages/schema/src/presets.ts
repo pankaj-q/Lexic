@@ -1,0 +1,152 @@
+import { type PresetId, type StyleBlueprint, StyleBlueprintSchema } from "./types.js";
+
+export const STARTER_PRESETS: Record<PresetId, StyleBlueprint> = {
+  "bold-viral": StyleBlueprintSchema.parse({
+    id: "bold-viral",
+    name: "Bold Viral",
+    tagline: "Popping yellow captions, punchy zooms, crisp contrast",
+    source: { type: "preset", refPath: null },
+    aspectRatio: "9:16",
+    resolution: { width: 1080, height: 1920, fps: 30 },
+    targetDurationSec: { min: 30, max: 60 },
+    pacing: { maxSilenceGapMs: 340, cutPaddingBeforeMs: 80, cutPaddingAfterMs: 120 },
+    captions: {
+      enabled: true,
+      presetId: "bold-viral",
+      fontFamily: "Plus Jakarta Sans",
+      fontWeight: 900,
+      fontSizePx: 72,
+      uppercase: true,
+      wordsPerLine: 3,
+      positionYPercent: 70,
+      colors: {
+        base: "#FFFFFF",
+        active: "#FFD60A",
+        emphasis: "#34D399",
+        outline: "#0F1020",
+        pillBg: null,
+      },
+      strokePx: 7,
+      shadow: true,
+      animation: "spring-pop",
+    },
+    camera: {
+      zoomsPerMin: 5,
+      punchInScale: 1.18,
+      slowZoomScale: 1.09,
+      minCooldownMs: 3500,
+    },
+    color: {
+      preset: "crisp-contrast",
+      brightness: 1.03,
+      contrast: 1.12,
+      saturation: 1.14,
+      warmth: 0.02,
+      vignette: 0.18,
+    },
+    audio: { targetLufs: -14, normalize: true },
+  }),
+
+  "clean-studio": StyleBlueprintSchema.parse({
+    id: "clean-studio",
+    name: "Clean Studio",
+    tagline: "Minimal rounded pill captions, gentle slow zooms, balanced tone",
+    source: { type: "preset", refPath: null },
+    aspectRatio: "9:16",
+    resolution: { width: 1080, height: 1920, fps: 30 },
+    targetDurationSec: { min: 30, max: 60 },
+    pacing: { maxSilenceGapMs: 440, cutPaddingBeforeMs: 90, cutPaddingAfterMs: 150 },
+    captions: {
+      enabled: true,
+      presetId: "clean-studio",
+      fontFamily: "Plus Jakarta Sans",
+      fontWeight: 700,
+      fontSizePx: 54,
+      uppercase: false,
+      wordsPerLine: 4,
+      positionYPercent: 72,
+      colors: {
+        base: "#FFFFFF",
+        active: "#7C6BF6",
+        emphasis: "#38BDF8",
+        outline: "rgba(0,0,0,0.45)",
+        pillBg: "rgba(17, 20, 34, 0.72)",
+      },
+      strokePx: 0,
+      shadow: true,
+      animation: "fade-rise",
+    },
+    camera: {
+      zoomsPerMin: 2.5,
+      punchInScale: 1.09,
+      slowZoomScale: 1.06,
+      minCooldownMs: 5500,
+    },
+    color: {
+      preset: "cool-studio",
+      brightness: 1.02,
+      contrast: 1.05,
+      saturation: 1.04,
+      warmth: -0.04,
+      vignette: 0.1,
+    },
+    audio: { targetLufs: -14, normalize: true },
+  }),
+
+  "warm-podcast": StyleBlueprintSchema.parse({
+    id: "warm-podcast",
+    name: "Warm Podcast",
+    tagline: "Editorial warm highlight captions, calm zooms, cozy film mood",
+    source: { type: "preset", refPath: null },
+    aspectRatio: "9:16",
+    resolution: { width: 1080, height: 1920, fps: 30 },
+    targetDurationSec: { min: 30, max: 60 },
+    pacing: { maxSilenceGapMs: 480, cutPaddingBeforeMs: 100, cutPaddingAfterMs: 160 },
+    captions: {
+      enabled: true,
+      presetId: "warm-podcast",
+      fontFamily: "Plus Jakarta Sans",
+      fontWeight: 800,
+      fontSizePx: 60,
+      uppercase: false,
+      wordsPerLine: 4,
+      positionYPercent: 71,
+      colors: {
+        base: "#FFF8EB",
+        active: "#FFB547",
+        emphasis: "#FB7185",
+        outline: "#24160F",
+        pillBg: "rgba(28, 19, 14, 0.56)",
+      },
+      strokePx: 2,
+      shadow: true,
+      animation: "highlight-slide",
+    },
+    camera: {
+      zoomsPerMin: 3,
+      punchInScale: 1.12,
+      slowZoomScale: 1.07,
+      minCooldownMs: 4500,
+    },
+    color: {
+      preset: "warm-podcast",
+      brightness: 1.02,
+      contrast: 1.07,
+      saturation: 1.1,
+      warmth: 0.12,
+      vignette: 0.24,
+    },
+    audio: { targetLufs: -14, normalize: true },
+  }),
+};
+
+export const PRESET_LIST: StyleBlueprint[] = [
+  STARTER_PRESETS["bold-viral"],
+  STARTER_PRESETS["clean-studio"],
+  STARTER_PRESETS["warm-podcast"],
+];
+
+export function getPreset(id: PresetId): StyleBlueprint {
+  const preset = STARTER_PRESETS[id] ?? STARTER_PRESETS["bold-viral"];
+  return structuredClone(preset);
+}

@@ -1,0 +1,232 @@
+import { spawn } from "node:child_process";
+import fs from "node:fs/promises";
+import path from "node:path";
+
+export interface VideoMetadata {
+  durationMs: number;
+  width: number;
+  height: number;
+  fps: number;
+  hasAudio: boolean;
+  codec: string;
+}
+
+export function runProcess(
+  cmd: string,
+  args: string[],
+): Promise<{ stdout: string; stderr: string }> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (d) => {
+      stdout += String(d);
+    });
+    child.stderr.on("data", (d) => {
+      stderr += String(d);
+    });
+    child.on("error", (err) => reject(err));
+    child.on("close", (code) => {
+      if (code === 0) {
+        resolve({ stdout, stderr });
+      } else {
+        reject(new Error(`${cmd} exited with code ${code}: ${stderr.slice(-800)}`));
+      }
+    });
+  });
+}
+
+export async function checkFfmpeg(): Promise<{
+  ok: boolean;
+  version?: string;
+  error?: string;
+}> {
+  try {
+    const { stdout } = await runProcess("ffmpeg", ["-version"]);
+    const firstLine = stdout.split("\n")[0]?.trim() ?? "ffmpeg available";
+    return { ok: true, version: firstLine };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+export async function probeVideo(filePath: string): Promise<VideoMetadata> {
+  const { stdout } = await runProcess("ffprobe", [
+    "-v",
+    "error",
+    "-print_format",
+    "json",
+    "-show_format",
+    "-show_streams",
+    filePath,
+  ]);
+  const parsed = JSON.parse(stdout) as {
+    format?: { duration?: string };
+    streams?: Array<{
+      codec_type?: string;
+      codec_name?: string;
+      width?: number;
+      height?: number;
+      r_frame_rate?: string;
+    }>;
+  };
+
+  const videoStream = parsed.streams?.find((s) => s.codec_type === "video");
+  const audioStream = parsed.streams?.find((s) => s.codec_type === "audio");
+  if (!videoStream) {
+    throw new Error(`No video stream found in ${filePath}`);
+  }
+
+  let fps = 30;
+  if (videoStream.r_frame_rate && videoStream.r_frame_rate.includes("/")) {
+    const [num, den] = videoStream.r_frame_rate.split("/").map(Number);
+    if (num && den) fps = Math.round((num / den) * 100) / 100;
+  }
+
+  const durationSec = Number(parsed.format?.duration ?? 0);
+  return {
+    durationMs: Math.max(0, Math.round(durationSec * 1000)),
+    width: videoStream.width ?? 1920,
+    height: videoStream.height ?? 1080,
+    fps: fps > 0 && fps <= 120 ? fps : 30,
+    hasAudio: Boolean(audioStream),
+    codec: videoStream.codec_name ?? "unknown",
+  };
+}
+
+export async function extractAudioForAsr(
+  videoPath: string,
+  outPath: string,
+): Promise<string> {
+  await fs.mkdir(path.dirname(outPath), { recursive: true });
+  await runProcess("ffmpeg", [
+    "-y",
+    "-i",
+    videoPath,
+    "-vn",
+    "-ac",
+    "1",
+    "-ar",
+    "16000",
+    "-c:a",
+    "libmp3lame",
+    "-b:a",
+    "48k",
+    outPath,
+  ]);
+  return outPath;
+}
+
+export async function chunkAudioIfNeeded(
+  audioPath: string,
+  outDir: string,
+  maxBytes = 23 * 1024 * 1024,
+  chunkDurationSec = 600,
+): Promise<Array<{ path: string; offsetMs: number }>> {
+  const stat = await fs.stat(audioPath);
+  if (stat.size <= maxBytes) {
+    return [{ path: audioPath, offsetMs: 0 }];
+  }
+
+  await fs.mkdir(outDir, { recursive: true });
+  const pattern = path.join(outDir, "chunk_%03d.mp3");
+  await runProcess("ffmpeg", [
+    "-y",
+    "-i",
+    audioPath,
+    "-f",
+    "segment",
+    "-segment_time",
+    String(chunkDurationSec),
+    "-c",
+    "copy",
+    pattern,
+  ]);
+
+  const files = (await fs.readdir(outDir))
+    .filter((f) => f.startsWith("chunk_") && f.endsWith(".mp3"))
+    .sort();
+
+  return files.map((file, idx) => ({
+    path: path.join(outDir, file),
+    offsetMs: idx * chunkDurationSec * 1000,
+  }));
+}
+
+export async function createClipSlice(opts: {
+  sourceVideoPath: string;
+  outPath: string;
+  startMs: number;
+  endMs: number;
+  normalizeAudio?: boolean;
+  targetLufs?: number;
+  fps?: number;
+}): Promise<string> {
+  await fs.mkdir(path.dirname(opts.outPath), { recursive: true });
+  const startSec = Math.max(0, opts.startMs / 1000);
+  const durationSec = Math.max(0.5, (opts.endMs - opts.startMs) / 1000);
+  const args = [
+    "-y",
+    "-ss",
+    startSec.toFixed(3),
+    "-i",
+    opts.sourceVideoPath,
+    "-t",
+    durationSec.toFixed(3),
+    "-c:v",
+    "libx264",
+    "-preset",
+    "veryfast",
+    "-crf",
+    "20",
+    "-pix_fmt",
+    "yuv420p",
+    "-r",
+    String(opts.fps ?? 30),
+    "-movflags",
+    "+faststart",
+  ];
+
+  if (opts.normalizeAudio !== false) {
+    args.push("-af", `loudnorm=I=${opts.targetLufs ?? -14}:TP=-1.5:LRA=11`);
+  }
+
+  args.push("-c:a", "aac", "-b:a", "160k", "-ar", "48000", opts.outPath);
+  await runProcess("ffmpeg", args);
+  return opts.outPath;
+}
+
+export async function renderSimpleFfmpegFallback(opts: {
+  clipPath: string;
+  outPath: string;
+  width: number;
+  height: number;
+  brightness: number;
+  contrast: number;
+  saturation: number;
+}): Promise<string> {
+  await fs.mkdir(path.dirname(opts.outPath), { recursive: true });
+  const b = (opts.brightness - 1).toFixed(3);
+  const vf = `scale=${opts.width}:${opts.height}:force_original_aspect_ratio=increase,crop=${opts.width}:${opts.height},eq=brightness=${b}:contrast=${opts.contrast.toFixed(3)}:saturation=${opts.saturation.toFixed(3)}`;
+  await runProcess("ffmpeg", [
+    "-y",
+    "-i",
+    opts.clipPath,
+    "-vf",
+    vf,
+    "-c:v",
+    "libx264",
+    "-preset",
+    "veryfast",
+    "-crf",
+    "20",
+    "-pix_fmt",
+    "yuv420p",
+    "-c:a",
+    "copy",
+    "-movflags",
+    "+faststart",
+    opts.outPath,
+  ]);
+  return opts.outPath;
+}

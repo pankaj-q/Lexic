@@ -1,0 +1,22 @@
+# Render deployment blueprint for Lexic Web App.
+# NOTE: For real-user video rendering & Whisper transcription, run the heavy worker
+# on Modal (recommended, scales to zero with $30/mo free credits), RunPod, or locally —
+# Render's 512 MB Free Tier cannot run Whisper or headless Chromium safely.
+services:
+  - type: web
+    name: lexic-web
+    runtime: node
+    plan: free
+    buildCommand: corepack enable && pnpm install --frozen-lockfile=false && pnpm build
+    startCommand: pnpm --filter @lexic/web start
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: ASR_PROVIDER
+        value: groq-whisper
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false

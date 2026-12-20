@@ -1,0 +1,38 @@
+{
+  "name": "lexic-ai",
+  "version": "0.1.0",
+  "description": "Automatic command-driven short-video editor for podcasts, interviews, and talking-head videos (English, Hindi & Hinglish).",
+  "type": "module",
+  "bin": {
+    "lexic": "./dist/bin.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && chmod +x dist/bin.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@lexic/core": "workspace:*",
+    "@lexic/schema": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.3"
+  },
+  "keywords": [
+    "video-editor",
+    "shorts",
+    "reels",
+    "podcast",
+    "ai",
+    "captions",
+    "hinglish",
+    "remotion",
+    "ffmpeg"
+  ],
+  "license": "MIT"
+}

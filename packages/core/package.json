@@ -1,0 +1,31 @@
+{
+  "name": "@lexic/core",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test dist/core.test.js",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@lexic/schema": "workspace:*",
+    "zod": "^3.24.2"
+  },
+  "optionalDependencies": {
+    "@remotion/bundler": "^4.0.270",
+    "@remotion/renderer": "^4.0.270"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.3"
+  }
+}

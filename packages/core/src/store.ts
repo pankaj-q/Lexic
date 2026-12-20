@@ -1,0 +1,97 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import type { ClipEDL, JobRecord, TranscriptResult } from "@lexic/schema";
+
+export class LexicStore {
+  constructor(readonly dataDir: string) {}
+
+  jobDir(jobId: string): string {
+    return path.join(this.dataDir, "jobs", jobId);
+  }
+
+  jobJsonPath(jobId: string): string {
+    return path.join(this.jobDir(jobId), "job.json");
+  }
+
+  transcriptPath(jobId: string): string {
+    return path.join(this.jobDir(jobId), "transcript.json");
+  }
+
+  historyPath(jobId: string, clipId: string): string {
+    return path.join(this.jobDir(jobId), "history", `${clipId}.json`);
+  }
+
+  private async writeJsonAtomic(filePath: string, data: unknown): Promise<void> {
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    const tmp = `${filePath}.${Date.now()}.tmp`;
+    await fs.writeFile(tmp, JSON.stringify(data, null, 2), "utf8");
+    await fs.rename(tmp, filePath);
+  }
+
+  async saveJob(job: JobRecord): Promise<JobRecord> {
+    const updated: JobRecord = { ...job, updatedAt: new Date().toISOString() };
+    await this.writeJsonAtomic(this.jobJsonPath(job.id), updated);
+    return updated;
+  }
+
+  async getJob(jobId: string): Promise<JobRecord | null> {
+    try {
+      const text = await fs.readFile(this.jobJsonPath(jobId), "utf8");
+      return JSON.parse(text) as JobRecord;
+    } catch {
+      return null;
+    }
+  }
+
+  async listJobs(): Promise<JobRecord[]> {
+    const jobsRoot = path.join(this.dataDir, "jobs");
+    try {
+      const entries = await fs.readdir(jobsRoot, { withFileTypes: true });
+      const jobs: JobRecord[] = [];
+      for (const e of entries) {
+        if (!e.isDirectory()) continue;
+        const job = await this.getJob(e.name);
+        if (job) jobs.push(job);
+      }
+      return jobs.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    } catch {
+      return [];
+    }
+  }
+
+  async saveTranscript(jobId: string, transcript: TranscriptResult): Promise<void> {
+    await this.writeJsonAtomic(this.transcriptPath(jobId), transcript);
+  }
+
+  async getTranscript(jobId: string): Promise<TranscriptResult | null> {
+    try {
+      const text = await fs.readFile(this.transcriptPath(jobId), "utf8");
+      return JSON.parse(text) as TranscriptResult;
+    } catch {
+      return null;
+    }
+  }
+
+  async pushClipSnapshot(jobId: string, clip: ClipEDL): Promise<void> {
+    const existing = await this.getClipSnapshots(jobId, clip.clipId);
+    const trimmed = [...existing.slice(-14), structuredClone(clip)];
+    await this.writeJsonAtomic(this.historyPath(jobId, clip.clipId), trimmed);
+  }
+
+  async popClipSnapshot(jobId: string, clipId: string): Promise<ClipEDL | null> {
+    const existing = await this.getClipSnapshots(jobId, clipId);
+    if (existing.length === 0) return null;
+    const prev = existing.pop() ?? null;
+    await this.writeJsonAtomic(this.historyPath(jobId, clipId), existing);
+    return prev;
+  }
+
+  async getClipSnapshots(jobId: string, clipId: string): Promise<ClipEDL[]> {
+    try {
+      const text = await fs.readFile(this.historyPath(jobId, clipId), "utf8");
+      return JSON.parse(text) as ClipEDL[];
+    } catch {
+      return [];
+    }
+  }
+}

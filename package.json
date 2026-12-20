@@ -1,0 +1,17 @@
+{
+  "name": "lexic-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.0.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @lexic/web dev",
+    "build": "pnpm --filter @lexic/schema build && pnpm --filter @lexic/remotion build && pnpm --filter @lexic/core build && pnpm --filter lexic-ai build && pnpm --filter @lexic/web build",
+    "build:packages": "pnpm --filter @lexic/schema build && pnpm --filter @lexic/remotion build && pnpm --filter @lexic/core build && pnpm --filter lexic-ai build",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
+    "clean": "pnpm -r clean"
+  }
+}

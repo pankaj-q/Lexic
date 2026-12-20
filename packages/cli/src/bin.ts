@@ -1,0 +1,186 @@
+#!/usr/bin/env node
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { parseArgs } from "node:util";
+import {
+  Lexic,
+  checkFfmpeg,
+  loadConfigFromEnv,
+  type ASRProviderKind,
+  type LLMProviderKind,
+  type LanguageMode,
+  type PresetId,
+  PRESET_LIST,
+} from "@lexic/core";
+
+function printHelp(): void {
+  console.log(`
+Lexic — Command-driven short-video editor for podcasts & talking-head videos
+
+Usage:
+  lexic doctor                         Check ffmpeg, Node & configured AI/ASR providers
+  lexic presets                        List the 3 Phase 1 starter presets
+  lexic edit <video> [options]         Auto-cut clips, generate captions/zooms & export MP4s
+  lexic studio                         Start the local Claymorphic Web Studio
+
+Options for "edit":
+  -p, --prompt <text>      Editing intent command (e.g. "3 punchy hooks, bold yellow captions")
+      --preset <id>        bold-viral | clean-studio | warm-podcast  (default: bold-viral)
+      --lang <mode>        auto | en | hi | hinglish                 (default: auto)
+      --clips <n>          Number of candidate clips (1-8)           (default: 3)
+      --provider <name>    gemini | groq | openai-compat | ollama | mock
+      --asr <name>         groq-whisper | mlx-whisper | whisper-cpp | mock
+      --out <dir>          Output folder for approved rendered MP4s  (default: ./lexic-shorts)
+      --dry-run            Generate ClipEDL JSON only (skip final MP4 rendering)
+  -h, --help               Show this help message
+`);
+}
+
+async function runDoctor(): Promise<void> {
+  const cfg = loadConfigFromEnv();
+  const ff = await checkFfmpeg();
+  console.log("Lexic Doctor\n");
+  console.log(`- Node.js:       ${process.version}`);
+  console.log(`- FFmpeg:        ${ff.ok ? `OK (${ff.version})` : `MISSING (${ff.error})`}`);
+  console.log(`- LLM Provider:  ${cfg.llm.provider}${cfg.llm.model ? ` (${cfg.llm.model})` : ""}`);
+  console.log(
+    `- LLM Key:       ${cfg.llm.provider === "ollama" || cfg.llm.provider === "mock" ? "not required" : cfg.llm.apiKey ? "configured" : "not set (will fall back to heuristic mode)"}`,
+  );
+  console.log(`- ASR Provider:  ${cfg.asr.provider}`);
+  console.log(
+    `- Groq Whisper:  ${cfg.asr.groqApiKey ? "configured" : "not set (set GROQ_API_KEY or use ASR_PROVIDER=mlx-whisper)"}`,
+  );
+  if (!ff.ok) {
+    process.exitCode = 1;
+  }
+}
+
+async function runEdit(args: string[]): Promise<void> {
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      prompt: { type: "string", short: "p", default: "" },
+      preset: { type: "string", default: "bold-viral" },
+      lang: { type: "string", default: "auto" },
+      clips: { type: "string", default: "3" },
+      provider: { type: "string" },
+      asr: { type: "string" },
+      out: { type: "string", default: "./lexic-shorts" },
+      "dry-run": { type: "boolean", default: false },
+      help: { type: "boolean", short: "h", default: false },
+    },
+  });
+
+  if (values.help || positionals.length === 0) {
+    printHelp();
+    return;
+  }
+
+  const videoPath = path.resolve(positionals[0]!);
+  const presetId = (["bold-viral", "clean-studio", "warm-podcast"].includes(values.preset)
+    ? values.preset
+    : "bold-viral") as PresetId;
+  const language = (["auto", "en", "hi", "hinglish"].includes(values.lang)
+    ? values.lang
+    : "auto") as LanguageMode;
+  const clipCount = Math.min(8, Math.max(1, Number(values.clips) || 3));
+
+  const lexic = new Lexic({
+    exportDir: path.resolve(values.out),
+    ...(values.provider
+      ? { llm: { provider: values.provider as LLMProviderKind } }
+      : {}),
+    ...(values.asr
+      ? {
+          asr: {
+            provider: values.asr as ASRProviderKind,
+            mlxWorkerUrl: process.env.MLX_WORKER_URL ?? "http://localhost:8000",
+            whisperCppBin: process.env.WHISPER_CPP_BIN ?? "whisper-cli",
+          },
+        }
+      : {}),
+  });
+
+  console.log(`\nProcessing: ${videoPath}`);
+  const job = await lexic.processVideo({
+    videoPath,
+    prompt: values.prompt,
+    presetId,
+    language,
+    clipCountTarget: clipCount,
+    onProgress: (j) => {
+      console.log(`  [${String(j.progress).padStart(3, " ")}%] ${j.message}`);
+    },
+  });
+
+  console.log(`\nGenerated ${job.clips.length} clip(s) (Job ID: ${job.id}):`);
+  for (const clip of job.clips) {
+    console.log(
+      `  • ${clip.clipId} | ${(clip.durationMs / 1000).toFixed(1)}s | Hook ${clip.scores.hook.toFixed(1)}/10 | ${clip.title}`,
+    );
+    console.log(`    Why: ${clip.hookReason}`);
+  }
+
+  if (values["dry-run"]) {
+    console.log(`\nDry run complete. EDL saved at: ${lexic.store.jobJsonPath(job.id)}`);
+    return;
+  }
+
+  console.log(`\nRendering clip(s) to ${path.resolve(values.out)}…`);
+  for (const clip of job.clips) {
+    await lexic.setClipStatus(job.id, clip.clipId, "approved");
+  }
+  const results = await lexic.renderApprovedClips(job.id, {
+    outDir: path.resolve(values.out),
+  });
+  for (const r of results) {
+    console.log(`  ✓ ${r.outPath} (${r.engine})`);
+  }
+}
+
+function runStudio(): void {
+  console.log("Starting Lexic Claymorphic Studio (http://localhost:3000)…");
+  const child = spawn("pnpm", ["--filter", "@lexic/web", "dev"], {
+    stdio: "inherit",
+    shell: process.platform === "win32",
+  });
+  child.on("exit", (code) => {
+    process.exitCode = code ?? 0;
+  });
+}
+
+async function main(): Promise<void> {
+  const [command, ...rest] = process.argv.slice(2);
+  if (!command || command === "-h" || command === "--help") {
+    printHelp();
+    return;
+  }
+  if (command === "doctor") {
+    await runDoctor();
+    return;
+  }
+  if (command === "presets") {
+    console.log("Lexic Starter Presets:\n");
+    for (const p of PRESET_LIST) {
+      console.log(`  • ${p.id.padEnd(14)} ${p.name} — ${p.tagline}`);
+    }
+    return;
+  }
+  if (command === "edit") {
+    await runEdit(rest);
+    return;
+  }
+  if (command === "studio") {
+    runStudio();
+    return;
+  }
+  console.error(`Unknown command: ${command}`);
+  printHelp();
+  process.exitCode = 1;
+}
+
+main().catch((err) => {
+  console.error("Lexic error:", err instanceof Error ? err.message : err);
+  process.exitCode = 1;
+});
