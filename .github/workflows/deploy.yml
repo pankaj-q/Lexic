@@ -46,11 +46,12 @@ jobs:
   deploy:
     name: Deploy to Railway
     needs: ci
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
       RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
       RAILWAY_SERVICE: ${{ secrets.RAILWAY_SERVICE }}
+      RAILWAY_ENVIRONMENT: ${{ secrets.RAILWAY_ENVIRONMENT }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -58,12 +59,19 @@ jobs:
       - name: Deploy via Railway CLI
         run: |
           if [ -z "$RAILWAY_TOKEN" ]; then
-            echo "::warning::RAILWAY_TOKEN secret is not set. Add it under GitHub Repo Settings -> Secrets and variables -> Actions to enable automatic deploy."
-            exit 0
+            echo "::error::RAILWAY_TOKEN secret is not set in GitHub Repo Settings -> Secrets and variables -> Actions."
+            exit 1
           fi
+
           npm install -g @railway/cli
+          echo "Deploying commit ${GITHUB_SHA} to Railway..."
+
+          ARGS=(up --ci)
           if [ -n "$RAILWAY_SERVICE" ]; then
-            railway up --service "$RAILWAY_SERVICE" --detach
-          else
-            railway up --detach
+            ARGS+=(--service "$RAILWAY_SERVICE")
           fi
+          if [ -n "$RAILWAY_ENVIRONMENT" ]; then
+            ARGS+=(--environment "$RAILWAY_ENVIRONMENT")
+          fi
+
+          railway "${ARGS[@]}"
