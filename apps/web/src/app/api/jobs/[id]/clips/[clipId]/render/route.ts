@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { serializeClipForWeb } from "@/lib/clipResponse";
 import { getLexic, getRemotionEntryPath } from "@/lib/server";
 
 export const runtime = "nodejs";
@@ -15,11 +16,7 @@ export async function POST(
       remotionEntryPath: getRemotionEntryPath(),
     });
     return NextResponse.json({
-      clip: {
-        ...clip,
-        previewVideoUrl: `/api/jobs/${id}/video`,
-        renderedVideoUrl: `/api/jobs/${id}/clips/${clipId}/download`,
-      },
+      clip: serializeClipForWeb(id, clip),
       engine: result.engine,
     });
   } catch (err) {

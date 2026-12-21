@@ -7,6 +7,7 @@ import { ShortClip } from "@lexic/remotion";
 import {
   CheckCircle2,
   Download,
+  ExternalLink,
   Instagram,
   Loader2,
   RotateCcw,
@@ -18,12 +19,14 @@ import { VoiceCommandButton } from "./VoiceCommandButton";
 interface ClipPreviewCardProps {
   jobId: string;
   clip: ClipEDL;
+  instagramConfigured: boolean;
   onUpdated: (clip: ClipEDL) => void;
 }
 
 export function ClipPreviewCard({
   jobId,
   clip,
+  instagramConfigured,
   onUpdated,
 }: ClipPreviewCardProps) {
   const [command, setCommand] = useState("");
@@ -125,6 +128,41 @@ export function ClipPreviewCard({
       window.location.href = `/api/jobs/${jobId}/clips/${clip.clipId}/download`;
     } catch (err) {
       setFeedback(err instanceof Error ? err.message : "Render failed");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handlePublishInstagram() {
+    if (!instagramConfigured) {
+      setFeedback(
+        "Set INSTAGRAM_USER_ID, INSTAGRAM_ACCESS_TOKEN, and HTTPS PUBLIC_BASE_URL in .env (Creator/Business account required).",
+      );
+      return;
+    }
+    setBusy("instagram");
+    setFeedback(null);
+    try {
+      const res = await fetch(
+        `/api/jobs/${jobId}/clips/${clip.clipId}/publish`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        },
+      );
+      const data = (await res.json()) as {
+        clip?: ClipEDL;
+        result?: { message?: string };
+        error?: string;
+      };
+      if (!res.ok || !data.clip) {
+        throw new Error(data.error ?? "Instagram publish failed");
+      }
+      onUpdated(data.clip);
+      setFeedback(data.result?.message ?? "Published to Instagram Reels.");
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : "Publish failed");
     } finally {
       setBusy(null);
     }
@@ -290,15 +328,40 @@ export function ClipPreviewCard({
         </button>
       </div>
 
-      <button
-        type="button"
-        disabled
-        className="clay-pill flex w-full items-center justify-center gap-2 py-2 text-[11px] font-bold text-clay-muted opacity-70"
-        title="Instagram Reels auto-upload arrives in Phase 4"
-      >
-        <Instagram className="h-3.5 w-3.5" />
-        Post to Instagram Reels · Phase 4
-      </button>
+      {clip.instagramPermalink ? (
+        <a
+          href={clip.instagramPermalink}
+          target="_blank"
+          rel="noreferrer"
+          className="clay-btn-mint flex w-full items-center justify-center gap-2 py-2 text-[11px] font-extrabold"
+        >
+          <Instagram className="h-3.5 w-3.5" />
+          View Reel on Instagram
+          <ExternalLink className="h-3 w-3" />
+        </a>
+      ) : (
+        <button
+          type="button"
+          onClick={handlePublishInstagram}
+          disabled={busy !== null}
+          className={`clay-pill flex w-full items-center justify-center gap-2 py-2 text-[11px] font-bold transition-all disabled:opacity-60 ${
+            instagramConfigured
+              ? "text-pink-600 hover:text-pink-700"
+              : "text-clay-muted"
+          }`}
+        >
+          {busy === "instagram" ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Instagram className="h-3.5 w-3.5" />
+          )}
+          {busy === "instagram"
+            ? "Publishing Reel…"
+            : instagramConfigured
+              ? "Post to Instagram Reels"
+              : "Connect Instagram Reels (setup needed)"}
+        </button>
+      )}
     </article>
   );
 }

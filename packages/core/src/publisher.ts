@@ -8,23 +8,14 @@ export interface PublishResult {
   message: string;
 }
 
-export interface SocialPublisher {
-  name: string;
-  publishClip(clip: ClipEDL, caption?: string): Promise<PublishResult>;
+export interface PublishClipInput {
+  clip: ClipEDL;
+  videoUrl: string;
+  caption?: string;
+  shareToFeed?: boolean;
 }
 
-/**
- * Phase 4 integration stub for Meta Instagram Graph API (Creator / Business accounts).
- */
-export class InstagramReelsPublisherStub implements SocialPublisher {
-  name = "instagram-reels";
-
-  async publishClip(_clip: ClipEDL): Promise<PublishResult> {
-    return {
-      target: "instagram-reels",
-      published: false,
-      message:
-        "Instagram Reels publishing is scheduled for Phase 4 (requires a Meta App + Instagram Creator/Business account OAuth connection).",
-    };
-  }
+export interface SocialPublisher {
+  readonly name: string;
+  publishClip(input: PublishClipInput): Promise<PublishResult>;
 }

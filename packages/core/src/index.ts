@@ -9,6 +9,7 @@ export * from "./reference.js";
 export * from "./store.js";
 export * from "./renderer.js";
 export * from "./publisher.js";
+export * from "./publishers/instagram.js";
 export * from "./pipeline.js";
 export * from "./providers/llm.js";
 export * from "./providers/asr.js";

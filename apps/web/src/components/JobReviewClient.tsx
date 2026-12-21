@@ -16,6 +16,16 @@ const STAGES: Array<{ key: JobRecord["stage"]; label: string }> = [
 export function JobReviewClient({ jobId }: { jobId: string }) {
   const [job, setJob] = useState<JobRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [instagramConfigured, setInstagramConfigured] = useState(false);
+
+  useEffect(() => {
+    void fetch("/api/integrations/instagram")
+      .then((r) => r.json())
+      .then((d: { configured?: boolean }) => {
+        setInstagramConfigured(Boolean(d.configured));
+      })
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -190,6 +200,7 @@ export function JobReviewClient({ jobId }: { jobId: string }) {
               key={clip.clipId}
               jobId={job.id}
               clip={clip}
+              instagramConfigured={instagramConfigured}
               onUpdated={handleClipUpdated}
             />
           ))}

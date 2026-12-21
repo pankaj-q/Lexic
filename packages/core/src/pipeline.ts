@@ -20,6 +20,12 @@ import { probeVideo } from "./ffmpeg.js";
 import { applyEDLPatch } from "./guardrails.js";
 import { transcribeAudioBuffer, transcribeVideo } from "./providers/asr.js";
 import { createLLMClient } from "./providers/llm.js";
+import type { PublishResult } from "./publisher.js";
+import {
+  InstagramReelsPublisher,
+  getInstagramStatus,
+  type InstagramStatus,
+} from "./publishers/instagram.js";
 import { extractReferenceStyle } from "./reference.js";
 import { analyzeReframeTrack } from "./reframe.js";
 import { renderClipToMp4, type RenderClipResult } from "./renderer.js";
@@ -379,5 +385,39 @@ export class Lexic {
     });
     const saved = await this.store.saveStyle(extracted.blueprint);
     return { ...extracted, blueprint: saved };
+  }
+
+  getInstagramStatus(): InstagramStatus {
+    return getInstagramStatus(this.config.instagram);
+  }
+
+  async publishClipToInstagram(
+    jobId: string,
+    clipId: string,
+    opts: { videoUrl: string; caption?: string; shareToFeed?: boolean },
+  ): Promise<{ job: JobRecord; clip: ClipEDL; result: PublishResult }> {
+    const job = await this.store.getJob(jobId);
+    if (!job) throw new Error(`Job not found: ${jobId}`);
+    const idx = job.clips.findIndex((c) => c.clipId === clipId);
+    if (idx < 0) throw new Error(`Clip not found: ${clipId}`);
+
+    const clip = job.clips[idx]!;
+    const publisher = new InstagramReelsPublisher({ config: this.config.instagram });
+    const result = await publisher.publishClip({
+      clip,
+      videoUrl: opts.videoUrl,
+      caption: opts.caption,
+      shareToFeed: opts.shareToFeed,
+    });
+
+    const updated: ClipEDL = {
+      ...clip,
+      instagramMediaId: result.externalId,
+      instagramPermalink: result.permalink,
+      publishedAt: new Date().toISOString(),
+    };
+    job.clips[idx] = updated;
+    const savedJob = await this.store.saveJob(job);
+    return { job: savedJob, clip: updated, result };
   }
 }

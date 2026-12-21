@@ -13,6 +13,11 @@ import {
 import { Lexic } from "./pipeline.js";
 import { smoothReframeTrack } from "./reframe.js";
 import { buildBlueprintFromSignals } from "./reference.js";
+import {
+  InstagramReelsPublisher,
+  buildInstagramCaption,
+  getInstagramStatus,
+} from "./publishers/instagram.js";
 import { planSfxEvents } from "./sfx.js";
 import { tightenClipTiming } from "./silence.js";
 
@@ -266,5 +271,99 @@ describe("@lexic/core phase 3 reference style cloning", () => {
     } finally {
       await fs.rm(tmpDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("@lexic/core phase 4 instagram reels publisher", () => {
+  const sampleClip = {
+    clipId: "clip_01",
+    jobId: "job_1",
+    status: "approved" as const,
+    title: "Founder Mistake #1",
+    hookReason: "Stop burying your best insight.",
+    language: "hinglish" as const,
+    scores: { hook: 9.2, clarity: 9.0, retention: 8.8, intentMatch: 9.1 },
+    blueprint: getPreset("bold-viral"),
+    durationMs: 38000,
+    sourceVideoPath: "/tmp/in.mp4",
+    segments: [{ id: "s1", sourceStartMs: 0, sourceEndMs: 38000, reason: "hook" }],
+    reframeTrack: [],
+    zoomEvents: [],
+    sfxEvents: [],
+    captionWords: [],
+    silenceTightened: false,
+    progressBar: true,
+    commandHistory: [],
+    version: 1,
+  };
+
+  it("reports missing env cleanly when unconfigured", () => {
+    const status = getInstagramStatus({ apiVersion: "v22.0" });
+    assert.equal(status.configured, false);
+    assert.deepEqual(status.missingEnv, ["INSTAGRAM_USER_ID", "INSTAGRAM_ACCESS_TOKEN"]);
+  });
+
+  it("builds a clean Hinglish caption with hashtags", () => {
+    const caption = buildInstagramCaption(sampleClip);
+    assert.ok(caption.includes("Founder Mistake #1"));
+    assert.ok(caption.includes("#hinglish"));
+  });
+
+  it("rejects non-HTTPS localhost video URLs before calling Meta", async () => {
+    const pub = new InstagramReelsPublisher({
+      config: { userId: "123", accessToken: "tok", apiVersion: "v22.0" },
+      pollIntervalMs: 0,
+    });
+    await assert.rejects(
+      () => pub.publishClip({ clip: sampleClip, videoUrl: "http://localhost:3000/v.mp4" }),
+      /localhost\/HTTP/i,
+    );
+  });
+
+  it("executes create -> poll -> publish -> permalink flow", async () => {
+    const calls: string[] = [];
+    let polls = 0;
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.endsWith("/123/media")) {
+        return new Response(JSON.stringify({ id: "cont_9" }), { status: 200 });
+      }
+      if (url.includes("/cont_9?fields=status_code")) {
+        polls += 1;
+        return new Response(
+          JSON.stringify({ status_code: polls < 2 ? "IN_PROGRESS" : "FINISHED" }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/123/media_publish")) {
+        return new Response(JSON.stringify({ id: "media_42" }), { status: 200 });
+      }
+      if (url.includes("/media_42?fields=permalink")) {
+        return new Response(
+          JSON.stringify({ permalink: "https://instagram.com/reel/abc/" }),
+          { status: 200 },
+        );
+      }
+      return new Response("{}", { status: 404 });
+    };
+
+    const pub = new InstagramReelsPublisher({
+      config: { userId: "123", accessToken: "tok", apiVersion: "v22.0" },
+      fetchImpl: mockFetch,
+      pollIntervalMs: 0,
+      maxPollAttempts: 5,
+    });
+
+    const result = await pub.publishClip({
+      clip: sampleClip,
+      videoUrl: "https://cdn.example.com/reel.mp4",
+    });
+
+    assert.equal(result.published, true);
+    assert.equal(result.externalId, "media_42");
+    assert.equal(result.permalink, "https://instagram.com/reel/abc/");
+    assert.equal(polls, 2);
+    assert.equal(calls.length, 5);
   });
 });

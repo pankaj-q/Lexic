@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ClipStatusSchema } from "@lexic/schema";
+import { serializeClipForWeb } from "@/lib/clipResponse";
 import { getLexic } from "@/lib/server";
 
 export const runtime = "nodejs";
@@ -15,15 +16,7 @@ export async function PATCH(
     const status = ClipStatusSchema.parse(body.status);
     const lexic = getLexic();
     const { clip } = await lexic.setClipStatus(id, clipId, status);
-    return NextResponse.json({
-      clip: {
-        ...clip,
-        previewVideoUrl: `/api/jobs/${id}/video`,
-        renderedVideoUrl: clip.renderedVideoPath
-          ? `/api/jobs/${id}/clips/${clipId}/download`
-          : undefined,
-      },
-    });
+    return NextResponse.json({ clip: serializeClipForWeb(id, clip) });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Status update failed" },

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { serializeClipForWeb } from "@/lib/clipResponse";
 import { getLexic } from "@/lib/server";
 
 export const runtime = "nodejs";
@@ -12,15 +13,7 @@ export async function POST(
     const { id, clipId } = await context.params;
     const lexic = getLexic();
     const { clip } = await lexic.undoClip(id, clipId);
-    return NextResponse.json({
-      clip: {
-        ...clip,
-        previewVideoUrl: `/api/jobs/${id}/video`,
-        renderedVideoUrl: clip.renderedVideoPath
-          ? `/api/jobs/${id}/clips/${clipId}/download`
-          : undefined,
-      },
-    });
+    return NextResponse.json({ clip: serializeClipForWeb(id, clip) });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Undo failed" },

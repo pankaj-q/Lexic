@@ -3,6 +3,13 @@ import path from "node:path";
 export type LLMProviderKind = "gemini" | "groq" | "openai-compat" | "ollama" | "mock";
 export type ASRProviderKind = "groq-whisper" | "mlx-whisper" | "whisper-cpp" | "mock";
 
+export interface InstagramConfig {
+  userId?: string;
+  accessToken?: string;
+  apiVersion: string;
+  publicBaseUrl?: string;
+}
+
 export interface LexicConfig {
   dataDir: string;
   exportDir?: string;
@@ -19,6 +26,7 @@ export interface LexicConfig {
     whisperCppBin: string;
     whisperCppModel?: string;
   };
+  instagram: InstagramConfig;
 }
 
 export function loadConfigFromEnv(overrides?: Partial<LexicConfig>): LexicConfig {
@@ -78,6 +86,15 @@ export function loadConfigFromEnv(overrides?: Partial<LexicConfig>): LexicConfig
       whisperCppBin: overrides?.asr?.whisperCppBin ?? env.WHISPER_CPP_BIN ?? "whisper-cli",
       whisperCppModel:
         overrides?.asr?.whisperCppModel ?? (env.WHISPER_CPP_MODEL || undefined),
+    },
+    instagram: {
+      userId: overrides?.instagram?.userId ?? (env.INSTAGRAM_USER_ID || undefined),
+      accessToken:
+        overrides?.instagram?.accessToken ?? (env.INSTAGRAM_ACCESS_TOKEN || undefined),
+      apiVersion:
+        overrides?.instagram?.apiVersion ?? env.INSTAGRAM_API_VERSION ?? "v22.0",
+      publicBaseUrl:
+        overrides?.instagram?.publicBaseUrl ?? (env.PUBLIC_BASE_URL || undefined),
     },
   };
 }

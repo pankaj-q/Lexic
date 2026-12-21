@@ -1,0 +1,6 @@
+{
+  "framework": "nextjs",
+  "installCommand": "pnpm install --no-frozen-lockfile",
+  "buildCommand": "pnpm --filter @lexic/schema build && pnpm --filter @lexic/remotion build && pnpm --filter @lexic/core build && pnpm --filter @lexic/web build",
+  "outputDirectory": "apps/web/.next"
+}

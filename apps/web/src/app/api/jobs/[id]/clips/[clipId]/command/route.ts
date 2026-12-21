@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { serializeClipForWeb } from "@/lib/clipResponse";
 import { getLexic } from "@/lib/server";
 
 export const runtime = "nodejs";
@@ -21,16 +22,7 @@ export async function POST(
 
     const lexic = getLexic();
     const { clip, patch } = await lexic.applyCommand(id, clipId, command);
-    return NextResponse.json({
-      clip: {
-        ...clip,
-        previewVideoUrl: `/api/jobs/${id}/video`,
-        renderedVideoUrl: clip.renderedVideoPath
-          ? `/api/jobs/${id}/clips/${clipId}/download`
-          : undefined,
-      },
-      patch,
-    });
+    return NextResponse.json({ clip: serializeClipForWeb(id, clip), patch });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Failed to apply command" },
