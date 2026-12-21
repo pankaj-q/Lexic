@@ -4,10 +4,12 @@ import { motion, type Transition } from "framer-motion";
 
 export const CLAY_SPRING: Transition = {
   type: "spring",
-  stiffness: 320,
-  damping: 26,
+  stiffness: 380,
+  damping: 32,
   mass: 0.85,
 };
+
+export const CLAY_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 export function ClayReveal({
   children,
@@ -20,9 +22,9 @@ export function ClayReveal({
 }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 14, scale: 0.99 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ duration: 0.42, delay, ease: [0.22, 1, 0.36, 1] }}
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.45, delay, ease: CLAY_EASE }}
       className={className}
     >
       {children}

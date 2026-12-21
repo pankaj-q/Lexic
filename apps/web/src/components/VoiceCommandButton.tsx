@@ -83,19 +83,18 @@ export function VoiceCommandButton({
       type="button"
       onClick={toggleRecording}
       disabled={disabled || state === "transcribing"}
-      whileHover={{ y: -1 }}
-      whileTap={{ scale: 0.94 }}
-      title={
-        state === "recording"
-          ? "Stop recording voice command"
-          : "Speak your command"
-      }
+      whileHover={{ y: -1.5 }}
+      whileTap={{ scale: 0.93 }}
+      title={state === "recording" ? "Stop recording" : "Speak your command"}
+      aria-label={state === "recording" ? "Stop recording" : "Speak command"}
       className={`inline-flex shrink-0 items-center justify-center transition-colors disabled:opacity-50 ${
-        compact ? "h-9 w-9 rounded-full" : "gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold"
+        compact
+          ? "h-10 w-10 rounded-[14px]"
+          : "h-10 gap-2 rounded-full px-4 text-xs font-extrabold"
       } ${
         state === "recording"
-          ? "clay-btn-coral animate-pulse"
-          : "clay-pill text-clay-accent"
+          ? "clay-coral animate-pulse"
+          : "clay-sky"
       }`}
     >
       {state === "transcribing" ? (

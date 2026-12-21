@@ -6,7 +6,7 @@ import { Player } from "@remotion/player";
 import type { ClipEDL } from "@lexic/schema";
 import { ShortClip } from "@lexic/remotion";
 import {
-  CheckCircle2,
+  Check,
   Download,
   ExternalLink,
   Instagram,
@@ -69,7 +69,7 @@ export function ClipPreviewCard({
       playUiSound("toggle");
       onUpdated(data.clip);
       setCommand("");
-      setFeedback(data.patch?.summary ?? "Updated preview.");
+      setFeedback(data.patch?.summary ?? "Preview updated.");
     } catch (err) {
       playUiSound("error");
       setFeedback(err instanceof Error ? err.message : "Failed");
@@ -154,7 +154,7 @@ export function ClipPreviewCard({
     if (!instagramConfigured) {
       playUiSound("click");
       setFeedback(
-        "Set INSTAGRAM_USER_ID, INSTAGRAM_ACCESS_TOKEN, and HTTPS PUBLIC_BASE_URL in .env (Creator/Business account required).",
+        "Set INSTAGRAM_USER_ID, INSTAGRAM_ACCESS_TOKEN, and HTTPS PUBLIC_BASE_URL in env.",
       );
       return;
     }
@@ -194,20 +194,20 @@ export function ClipPreviewCard({
       <motion.div
         layout
         initial={{ opacity: 0.9, scale: 0.98 }}
-        animate={{ opacity: 0.72, scale: 1 }}
-        className="clay-card flex items-center justify-between p-5"
+        animate={{ opacity: 0.78, scale: 1 }}
+        className="clay-white flex items-center justify-between gap-3 rounded-[24px] p-4"
       >
-        <div>
-          <p className="text-sm font-bold text-clay-muted line-through">
+        <div className="min-w-0">
+          <p className="truncate text-sm font-extrabold text-[#68668a] line-through">
             {clip.title}
           </p>
-          <p className="text-xs text-clay-muted">Discarded</p>
+          <p className="text-[11px] font-semibold text-[#8e8ca8]">Discarded</p>
         </div>
         <motion.button
           type="button"
           whileTap={{ scale: 0.95 }}
           onClick={() => updateStatus("needs_review")}
-          className="clay-pill px-3.5 py-2 text-xs font-bold text-clay-ink"
+          className="clay-sky shrink-0 rounded-full px-4 py-2 text-xs font-extrabold"
         >
           Restore
         </motion.button>
@@ -223,24 +223,26 @@ export function ClipPreviewCard({
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       transition={CLAY_SPRING}
-      whileHover={{ y: -2 }}
-      className="clay-card flex flex-col gap-4 p-5"
+      className="clay-white flex flex-col gap-4 rounded-[32px] p-4 sm:p-5"
     >
       <div className="flex items-start justify-between gap-3">
-        <div>
-          <h3 className="text-base font-extrabold leading-snug text-clay-ink">
+        <div className="min-w-0">
+          <h3 className="text-[15px] font-extrabold leading-snug text-[#25234a]">
             {clip.title}
           </h3>
-          <p className="mt-1 text-xs leading-relaxed text-clay-muted">
+          <p className="mt-1 line-clamp-2 text-xs font-medium leading-relaxed text-[#68668a]">
             {clip.hookReason}
           </p>
         </div>
-        <span className="clay-badge-amber shrink-0 px-2.5 py-1 text-xs font-extrabold">
+        <span className="clay-butter shrink-0 rounded-full px-3 py-1 font-mono text-xs font-extrabold">
           {clip.scores.hook.toFixed(1)}
         </span>
       </div>
 
-      <div className="overflow-hidden rounded-[22px] bg-[#0d0e17] shadow-inner">
+      <div
+        onClick={() => playUiSound("click")}
+        className="overflow-hidden rounded-[24px] bg-[#1a1a2e] shadow-[inset_0_4px_12px_rgba(0,0,0,0.3)]"
+      >
         <Player
           component={ShortClip as unknown as React.FC<Record<string, unknown>>}
           inputProps={{
@@ -259,33 +261,35 @@ export function ClipPreviewCard({
         />
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-clay-muted">
-        <span className="clay-pill px-3 py-1">
+      <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-extrabold">
+        <span className="clay-sky inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-mono">
           {(clip.durationMs / 1000).toFixed(1)}s
         </span>
-        <span className="clay-pill px-3 py-1">{clip.blueprint.name}</span>
-        <span className="clay-pill px-3 py-1 uppercase">{clip.language}</span>
-        <span className="clay-pill px-3 py-1">
+        <span className="clay-lavender rounded-full px-2.5 py-1">
+          {clip.blueprint.name}
+        </span>
+        <span className="clay-butter rounded-full px-2.5 py-1 uppercase">
+          {clip.language}
+        </span>
+        <span className="clay-white rounded-full px-2.5 py-1">
           {clip.zoomEvents.length} zoom{clip.zoomEvents.length === 1 ? "" : "s"}
         </span>
-        <span className="clay-pill px-3 py-1 capitalize">
-          {clip.blueprint.camera.reframeMode.replace("-", " ")}
-        </span>
-        {clip.blueprint.audio.enableSfx && (
-          <span className="clay-pill px-3 py-1">SFX</span>
-        )}
         {clip.silenceTightened && (
-          <span className="clay-pill px-3 py-1 text-emerald-700">Tightened</span>
+          <span className="clay-mint inline-flex items-center gap-1 rounded-full px-2.5 py-1">
+            <span className="clay-orb-mint h-2 w-2 rounded-full" />
+            Tightened
+          </span>
         )}
       </div>
 
-      <form onSubmit={sendCommand} className="flex items-center gap-2">
+      <form onSubmit={sendCommand} className="flex items-center gap-1.5">
         <input
           type="text"
           value={command}
           onChange={(e) => setCommand(e.target.value)}
-          placeholder="Type or speak a change… (split screen, remove silence, mute sfx)"
-          className="clay-inset min-w-0 flex-1 border-0 bg-transparent px-4 py-2.5 text-xs font-medium text-clay-ink placeholder:text-clay-muted/75 focus:outline-none focus:ring-2 focus:ring-clay-accent/50"
+          onFocus={() => playUiSound("click")}
+          placeholder="Change with a command…"
+          className="clay-peach h-10 min-w-0 flex-1 rounded-full px-4 text-xs font-bold text-[#25234a] placeholder:text-[#7c6157] focus:outline-none"
         />
         <VoiceCommandButton
           compact
@@ -299,13 +303,14 @@ export function ClipPreviewCard({
           type="submit"
           disabled={busy !== null || !command.trim()}
           whileTap={{ scale: 0.92 }}
-          className="clay-btn-primary flex h-9 w-9 shrink-0 items-center justify-center disabled:opacity-50"
+          className="clay-coral flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] disabled:opacity-45"
           title="Apply command"
+          aria-label="Apply command"
         >
           {busy === "command" ? (
             <Loader2 className="h-4 w-4 animate-spin" />
           ) : (
-            <Send className="h-3.5 w-3.5" />
+            <Send className="h-4 w-4" />
           )}
         </motion.button>
         <motion.button
@@ -313,10 +318,11 @@ export function ClipPreviewCard({
           onClick={handleUndo}
           disabled={busy !== null || clip.version <= 1}
           whileTap={{ scale: 0.92 }}
-          className="clay-pill flex h-9 w-9 shrink-0 items-center justify-center text-clay-muted disabled:opacity-40"
-          title="Undo last change"
+          className="clay-white flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] text-[#25234a] disabled:opacity-40"
+          title="Undo"
+          aria-label="Undo last change"
         >
-          <RotateCcw className="h-3.5 w-3.5" />
+          <RotateCcw className="h-4 w-4" />
         </motion.button>
       </form>
 
@@ -326,24 +332,24 @@ export function ClipPreviewCard({
             initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
-            className="rounded-xl bg-violet-50 px-3 py-2 text-xs font-semibold text-clay-accentDark"
+            className="clay-butter rounded-2xl px-3.5 py-2 text-[11px] font-extrabold"
           >
             {feedback}
           </motion.p>
         )}
       </AnimatePresence>
 
-      <div className="flex flex-wrap items-center gap-2 pt-1">
+      <div className="flex items-center gap-2 pt-0.5">
         <motion.button
           type="button"
           whileTap={{ scale: 0.95 }}
           onClick={() => updateStatus(isApproved ? "needs_review" : "approved")}
           disabled={busy !== null}
-          className={`inline-flex flex-1 items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-extrabold ${
-            isApproved ? "clay-btn-mint" : "clay-pill text-clay-ink"
+          className={`inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-extrabold ${
+            isApproved ? "clay-coral" : "clay-white"
           }`}
         >
-          <CheckCircle2 className="h-4 w-4" />
+          <Check className="h-4 w-4" />
           {isApproved ? "Approved" : "Approve"}
         </motion.button>
 
@@ -352,14 +358,14 @@ export function ClipPreviewCard({
           whileTap={{ scale: 0.95 }}
           onClick={handleRenderAndDownload}
           disabled={busy !== null}
-          className="clay-btn-primary inline-flex flex-1 items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-extrabold disabled:opacity-60"
+          className="clay-mint inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-extrabold disabled:opacity-60"
         >
           {busy === "render" ? (
             <Loader2 className="h-4 w-4 animate-spin" />
           ) : (
             <Download className="h-4 w-4" />
           )}
-          {busy === "render" ? "Rendering…" : "Download"}
+          {busy === "render" ? "Saving…" : "Download"}
         </motion.button>
 
         <motion.button
@@ -367,8 +373,9 @@ export function ClipPreviewCard({
           whileTap={{ scale: 0.92 }}
           onClick={() => updateStatus("discarded")}
           disabled={busy !== null}
-          className="clay-btn-coral flex h-9 w-9 items-center justify-center"
+          className="clay-pink flex h-11 w-11 shrink-0 items-center justify-center rounded-[15px]"
           title="Discard clip"
+          aria-label="Discard clip"
         >
           <Trash2 className="h-4 w-4" />
         </motion.button>
@@ -380,10 +387,10 @@ export function ClipPreviewCard({
           target="_blank"
           rel="noopener noreferrer"
           onClick={() => playUiSound("click")}
-          className="clay-btn-mint flex w-full items-center justify-center gap-2 py-2 text-[11px] font-extrabold"
+          className="clay-mint flex h-10 w-full items-center justify-center gap-1.5 rounded-full text-xs font-extrabold"
         >
           <Instagram className="h-3.5 w-3.5" />
-          View Reel on Instagram
+          View on Instagram
           <ExternalLink className="h-3 w-3" />
         </a>
       ) : (
@@ -392,11 +399,7 @@ export function ClipPreviewCard({
           whileTap={{ scale: 0.97 }}
           onClick={handlePublishInstagram}
           disabled={busy !== null}
-          className={`clay-pill flex w-full items-center justify-center gap-2 py-2 text-[11px] font-bold transition-all disabled:opacity-60 ${
-            instagramConfigured
-              ? "text-pink-600 hover:text-pink-700"
-              : "text-clay-muted"
-          }`}
+          className="clay-lavender flex h-10 w-full items-center justify-center gap-1.5 rounded-full text-xs font-extrabold disabled:opacity-60"
         >
           {busy === "instagram" ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -404,10 +407,10 @@ export function ClipPreviewCard({
             <Instagram className="h-3.5 w-3.5" />
           )}
           {busy === "instagram"
-            ? "Publishing Reel…"
+            ? "Publishing…"
             : instagramConfigured
               ? "Post to Instagram Reels"
-              : "Connect Instagram Reels (setup needed)"}
+              : "Instagram Reels (setup needed)"}
         </motion.button>
       )}
     </motion.article>

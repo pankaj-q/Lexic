@@ -15,9 +15,18 @@ const devanagari = Noto_Sans_Devanagari({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://lexic.bpankaj.online"),
   title: "Lexic",
   description:
     "Drop a podcast, interview, or talking-head video. Give one command. Get viral 9:16 shorts with Hindi, English & Hinglish captions.",
+  openGraph: {
+    title: "Lexic — AI Short Video Editor",
+    description:
+      "Drop a podcast, give a command, get viral 9:16 shorts with English, Hindi & Hinglish captions.",
+    url: "https://lexic.bpankaj.online",
+    siteName: "Lexic",
+    type: "website",
+  },
 };
 
 export default function RootLayout({

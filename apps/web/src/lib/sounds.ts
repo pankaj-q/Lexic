@@ -7,15 +7,18 @@ export type UiSoundKind =
   | "submit"
   | "approve"
   | "discard"
+  | "ready"
   | "micStart"
   | "micStop"
   | "error";
 
 const STORAGE_KEY = "lexic_ui_sound_enabled";
-// Quiet, refined studio feedback: ~12% master volume (10–15% range)
-const MASTER_VOLUME = 0.12;
+// Subtle hardware-like tactile volume: 13% master gain (10–15% range)
+const MASTER_VOLUME = 0.13;
 
 let audioCtx: AudioContext | null = null;
+let noiseBuffer: AudioBuffer | null = null;
+let unlockBound = false;
 
 function getContext(): AudioContext | null {
   if (typeof window === "undefined") return null;
@@ -27,10 +30,34 @@ function getContext(): AudioContext | null {
   if (!audioCtx) {
     audioCtx = new Ctx();
   }
+  if (!noiseBuffer) {
+    const len = Math.floor(audioCtx.sampleRate * 0.04);
+    const buffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    }
+    noiseBuffer = buffer;
+  }
   if (audioCtx.state === "suspended") {
     void audioCtx.resume().catch(() => undefined);
   }
   return audioCtx;
+}
+
+/**
+ * Unlocks Web Audio on the very first user gesture so every action sound plays cleanly.
+ */
+export function ensureAudioUnlocked(): void {
+  if (typeof window === "undefined" || unlockBound) return;
+  unlockBound = true;
+  const unlock = () => {
+    getContext();
+    window.removeEventListener("pointerdown", unlock);
+    window.removeEventListener("keydown", unlock);
+  };
+  window.addEventListener("pointerdown", unlock, { passive: true, once: true });
+  window.addEventListener("keydown", unlock, { passive: true, once: true });
 }
 
 export function isSoundEnabled(): boolean {
@@ -48,8 +75,29 @@ export function setSoundEnabled(enabled: boolean): void {
   try {
     window.localStorage.setItem(STORAGE_KEY, String(enabled));
   } catch {
-    // ignore storage errors in restricted browsing modes
+    // ignore storage errors
   }
+}
+
+function playCeramicTap(ctx: AudioContext, freq = 900, gainAmt = 0.7): void {
+  if (!noiseBuffer) return;
+  const now = ctx.currentTime;
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuffer;
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = "bandpass";
+  filter.frequency.setValueAtTime(freq, now);
+  filter.Q.setValueAtTime(2.6, now);
+
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(MASTER_VOLUME * gainAmt, now);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.028);
+
+  src.connect(filter);
+  filter.connect(gain);
+  gain.connect(ctx.destination);
+  src.start(now);
 }
 
 function playTone(
@@ -72,13 +120,13 @@ function playTone(
   osc.frequency.setValueAtTime(opts.freqStart, startAt);
   if (opts.freqEnd !== undefined) {
     osc.frequency.exponentialRampToValueAtTime(
-      Math.max(40, opts.freqEnd),
+      Math.max(50, opts.freqEnd),
       startAt + opts.durationSec,
     );
   }
 
   gain.gain.setValueAtTime(0.0001, startAt);
-  gain.gain.linearRampToValueAtTime(peak, startAt + 0.009);
+  gain.gain.linearRampToValueAtTime(peak, startAt + 0.007);
   gain.gain.exponentialRampToValueAtTime(0.0001, startAt + opts.durationSec);
 
   osc.connect(gain);
@@ -88,7 +136,7 @@ function playTone(
 }
 
 /**
- * Plays a subtle procedural Web Audio micro-sound (10–15% volume, zero network assets).
+ * Plays a subtle, hardware-inspired tactile sound (~13% volume, zero network assets).
  */
 export function playUiSound(kind: UiSoundKind): void {
   if (!isSoundEnabled()) return;
@@ -97,35 +145,43 @@ export function playUiSound(kind: UiSoundKind): void {
 
   switch (kind) {
     case "click":
-      playTone(ctx, { freqStart: 520, freqEnd: 380, durationSec: 0.055, gain: 0.85 });
+      playCeramicTap(ctx, 1100, 0.85);
+      playTone(ctx, { freqStart: 360, freqEnd: 240, durationSec: 0.042, gain: 0.45 });
       break;
     case "toggle":
-      playTone(ctx, { freqStart: 480, freqEnd: 620, durationSec: 0.065, gain: 0.85 });
+      playCeramicTap(ctx, 1350, 0.7);
+      playTone(ctx, { freqStart: 420, freqEnd: 560, durationSec: 0.055, gain: 0.55 });
       break;
     case "upload":
-      playTone(ctx, { freqStart: 440, durationSec: 0.09, gain: 0.8 });
-      playTone(ctx, { freqStart: 660, durationSec: 0.14, delaySec: 0.065, gain: 0.9 });
+      playTone(ctx, { freqStart: 392, durationSec: 0.085, gain: 0.6 });
+      playTone(ctx, { freqStart: 587.33, durationSec: 0.14, delaySec: 0.06, gain: 0.72 });
       break;
     case "submit":
-      playTone(ctx, { freqStart: 392, durationSec: 0.08, gain: 0.85 });
-      playTone(ctx, { freqStart: 523.25, durationSec: 0.11, delaySec: 0.055, gain: 0.95 });
-      playTone(ctx, { freqStart: 659.25, durationSec: 0.16, delaySec: 0.11, gain: 0.9 });
+      playCeramicTap(ctx, 980, 0.7);
+      playTone(ctx, { freqStart: 349.23, durationSec: 0.08, gain: 0.6 });
+      playTone(ctx, { freqStart: 523.25, durationSec: 0.14, delaySec: 0.055, gain: 0.72 });
       break;
     case "approve":
-      playTone(ctx, { freqStart: 523.25, durationSec: 0.12, gain: 0.9 });
-      playTone(ctx, { freqStart: 659.25, durationSec: 0.18, delaySec: 0.075, gain: 1.0 });
+      playTone(ctx, { freqStart: 523.25, durationSec: 0.11, gain: 0.68 });
+      playTone(ctx, { freqStart: 659.25, durationSec: 0.18, delaySec: 0.07, gain: 0.78 });
+      break;
+    case "ready":
+      playTone(ctx, { freqStart: 392, durationSec: 0.12, gain: 0.6 });
+      playTone(ctx, { freqStart: 493.88, durationSec: 0.13, delaySec: 0.08, gain: 0.65 });
+      playTone(ctx, { freqStart: 587.33, durationSec: 0.22, delaySec: 0.16, gain: 0.78 });
       break;
     case "discard":
-      playTone(ctx, { freqStart: 340, freqEnd: 230, durationSec: 0.09, type: "triangle", gain: 0.75 });
+      playCeramicTap(ctx, 620, 0.65);
+      playTone(ctx, { freqStart: 280, freqEnd: 185, durationSec: 0.085, type: "triangle", gain: 0.55 });
       break;
     case "micStart":
-      playTone(ctx, { freqStart: 580, freqEnd: 760, durationSec: 0.07, gain: 0.85 });
+      playTone(ctx, { freqStart: 520, freqEnd: 740, durationSec: 0.07, gain: 0.65 });
       break;
     case "micStop":
-      playTone(ctx, { freqStart: 700, freqEnd: 500, durationSec: 0.07, gain: 0.8 });
+      playTone(ctx, { freqStart: 680, freqEnd: 460, durationSec: 0.07, gain: 0.6 });
       break;
     case "error":
-      playTone(ctx, { freqStart: 240, freqEnd: 180, durationSec: 0.14, type: "triangle", gain: 0.8 });
+      playTone(ctx, { freqStart: 210, freqEnd: 160, durationSec: 0.13, type: "triangle", gain: 0.65 });
       break;
   }
 }

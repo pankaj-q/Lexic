@@ -1,25 +1,27 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import type { ClipEDL, JobRecord } from "@lexic/schema";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, CheckCircle2, Loader2, Sparkles } from "lucide-react";
+import type { ClipEDL, JobRecord } from "@lexic/schema";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import { playUiSound } from "@/lib/sounds";
+import { CLAY_SPRING } from "./ClayMotion";
 import { ClipPreviewCard } from "./ClipPreviewCard";
 import { SoundToggle } from "./SoundToggle";
 
 const STAGES: Array<{ key: JobRecord["stage"]; label: string }> = [
   { key: "ingesting", label: "Preparing video" },
-  { key: "transcribing", label: "Transcribing speech (English / Hindi / Hinglish)" },
-  { key: "directing", label: "Finding best hooks, zooms & captions" },
-  { key: "ready", label: "Ready for your approval" },
+  { key: "transcribing", label: "Transcribing speech" },
+  { key: "directing", label: "Finding hooks, zooms & captions" },
+  { key: "ready", label: "Ready for approval" },
 ];
 
 export function JobReviewClient({ jobId }: { jobId: string }) {
   const [job, setJob] = useState<JobRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [instagramConfigured, setInstagramConfigured] = useState(false);
+  const announcedStageRef = useRef<string | null>(null);
 
   useEffect(() => {
     void fetch("/api/integrations/instagram")
@@ -44,10 +46,15 @@ export function JobReviewClient({ jobId }: { jobId: string }) {
           return;
         }
         setJob(data.job);
-        if (
-          data.job.stage !== "ready" &&
-          data.job.stage !== "failed"
-        ) {
+        if (announcedStageRef.current !== data.job.stage) {
+          if (data.job.stage === "ready" && announcedStageRef.current !== null) {
+            playUiSound("ready");
+          } else if (data.job.stage === "failed" && announcedStageRef.current !== null) {
+            playUiSound("error");
+          }
+          announcedStageRef.current = data.job.stage;
+        }
+        if (data.job.stage !== "ready" && data.job.stage !== "failed") {
           timer = setTimeout(poll, 1600);
         }
       } catch (err) {
@@ -77,76 +84,80 @@ export function JobReviewClient({ jobId }: { jobId: string }) {
       .length ?? 0;
 
   return (
-    <main className="mx-auto max-w-6xl px-5 pb-20 pt-8 sm:px-8">
-      <header className="mb-8 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
+    <main className="mx-auto max-w-6xl px-4 pb-24 pt-6 sm:px-8 sm:pt-8">
+      <header className="mb-8 flex flex-wrap items-center justify-between gap-3 sm:mb-10">
+        <div className="flex min-w-0 items-center gap-3">
           <Link
             href="/"
             onClick={() => playUiSound("click")}
-            className="clay-pill flex h-10 w-10 items-center justify-center text-clay-ink"
+            className="clay-white flex h-11 w-11 shrink-0 items-center justify-center rounded-[16px] text-[#25234a] transition-transform hover:-translate-y-0.5"
+            aria-label="Back to studio"
           >
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft className="h-5 w-5" />
           </Link>
-          <div>
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-clay-accent" />
-              <h1 className="text-lg font-extrabold text-clay-ink">
-                {job?.sourceFileName ?? "Lexic Review Studio"}
-              </h1>
-            </div>
+          <div className="min-w-0">
+            <h1 className="truncate text-lg font-extrabold tracking-[-0.02em] text-[#25234a]">
+              {job?.sourceFileName ?? "Review Studio"}
+            </h1>
             {job?.prompt && (
-              <p className="text-xs text-clay-muted">“{job.prompt}”</p>
+              <p className="truncate text-xs font-semibold text-[#68668a]">
+                “{job.prompt}”
+              </p>
             )}
             {job?.styleName && (
-              <p className="mt-0.5 text-[11px] font-bold text-clay-accentDark">
-                Matched Style: {job.styleName}
-                {job.referenceFileName ? ` (${job.referenceFileName})` : ""}
-              </p>
+              <span className="clay-butter mt-1 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold">
+                <span className="clay-orb-butter h-2 w-2 rounded-full" />
+                {job.styleName}
+              </span>
             )}
           </div>
         </div>
 
         <div className="flex items-center gap-2">
           {job?.stage === "ready" && (
-            <div className="clay-pill inline-flex items-center gap-2 px-4 py-2 text-xs font-extrabold text-clay-ink">
-              <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-              <span>
-                {approvedCount} / {job.clips.length} Approved
-              </span>
-            </div>
+            <span className="clay-mint inline-flex h-11 items-center gap-2 rounded-full px-4 text-xs font-extrabold">
+              <span className="clay-orb-mint h-2.5 w-2.5 rounded-full" />
+              {approvedCount} / {job.clips.length} Approved
+            </span>
           )}
           <SoundToggle />
         </div>
       </header>
 
       {error && (
-        <div className="clay-card p-6 text-center">
-          <p className="text-sm font-bold text-rose-600">{error}</p>
+        <div className="clay-pink mx-auto max-w-lg rounded-[32px] p-8 text-center">
+          <p className="text-sm font-extrabold">{error}</p>
           <Link
             href="/"
-            className="clay-btn-primary mt-4 inline-block px-6 py-2.5 text-xs font-extrabold"
+            onClick={() => playUiSound("click")}
+            className="clay-coral mt-5 inline-flex h-11 items-center rounded-full px-7 text-xs font-extrabold"
           >
-            Back to Upload
+            Back to Studio
           </Link>
         </div>
       )}
 
       {!error && (!job || (job.stage !== "ready" && job.stage !== "failed")) && (
-        <section className="clay-card mx-auto max-w-xl p-8 text-center">
-          <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-3xl bg-violet-100 text-clay-accent">
-            <Loader2 className="h-8 w-8 animate-spin" />
+        <motion.section
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={CLAY_SPRING}
+          className="clay-lavender mx-auto max-w-md rounded-[36px] p-7 text-center sm:p-8"
+        >
+          <div className="clay-white mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-full text-[#271f54]">
+            <Loader2 className="h-6 w-6 animate-spin" />
           </div>
-          <h2 className="text-xl font-extrabold text-clay-ink">
-            Editing your shorts automatically…
+          <h2 className="text-xl font-extrabold text-[#271f54]">
+            Preparing your shorts
           </h2>
-          <p className="mt-2 text-sm text-clay-muted">
+          <p className="mt-1.5 text-xs font-semibold text-[#473c82]">
             {job?.message ?? "Starting Lexic pipeline…"}
           </p>
 
-          <div className="clay-inset mt-6 h-4 overflow-hidden p-1">
+          <div className="clay-white mt-6 h-4 overflow-hidden rounded-full p-1">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-violet-500 to-emerald-400 transition-all duration-500"
-              style={{ width: `${Math.max(8, job?.progress ?? 8)}%` }}
+              className="clay-mint h-full rounded-full transition-all duration-500"
+              style={{ width: `${Math.max(12, job?.progress ?? 12)}%` }}
             />
           </div>
 
@@ -160,44 +171,45 @@ export function JobReviewClient({ jobId }: { jobId: string }) {
               return (
                 <li
                   key={st.key}
-                  className={`flex items-center gap-3 rounded-2xl px-4 py-2.5 text-xs font-bold ${
+                  className={`flex items-center gap-3 rounded-full px-4 py-2.5 text-xs font-extrabold ${
                     done
-                      ? "bg-emerald-50 text-emerald-700"
+                      ? "clay-mint"
                       : active
-                        ? "bg-violet-50 text-clay-accentDark"
-                        : "text-clay-muted"
+                        ? "clay-butter"
+                        : "clay-white opacity-75"
                   }`}
                 >
-                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-white text-[10px] shadow-sm">
-                    {idx + 1}
+                  <span
+                    className={`h-2.5 w-2.5 rounded-full ${
+                      done
+                        ? "clay-orb-mint"
+                        : active
+                          ? "clay-orb-butter"
+                          : "bg-[#dcdcef]"
+                    }`}
+                  />
+                  <span>
+                    0{idx + 1}. {st.label}
                   </span>
-                  {st.label}
                 </li>
               );
             })}
           </ul>
-        </section>
+        </motion.section>
       )}
 
       {job?.stage === "failed" && (
-        <section className="clay-card mx-auto max-w-xl p-8 text-center">
-          <h2 className="text-lg font-extrabold text-rose-600">
-            Processing failed
-          </h2>
-          <p className="mt-2 text-sm text-clay-muted">{job.error}</p>
-          <p className="mt-4 text-xs text-clay-muted">
-            Tip: Make sure <code className="font-mono">GROQ_API_KEY</code> (or{" "}
-            <code className="font-mono">ASR_PROVIDER=mlx-whisper</code> /{" "}
-            <code className="font-mono">mock</code>) is configured in{" "}
-            <code className="font-mono">.env</code>.
-          </p>
+        <div className="clay-pink mx-auto max-w-md rounded-[36px] p-8 text-center">
+          <h2 className="text-lg font-extrabold">Processing failed</h2>
+          <p className="mt-2 text-xs font-semibold leading-relaxed">{job.error}</p>
           <Link
             href="/"
-            className="clay-btn-primary mt-6 inline-block px-6 py-2.5 text-xs font-extrabold"
+            onClick={() => playUiSound("click")}
+            className="clay-coral mt-6 inline-flex h-11 items-center rounded-full px-7 text-xs font-extrabold"
           >
-            Try Another Video
+            Try Again
           </Link>
-        </section>
+        </div>
       )}
 
       <AnimatePresence mode="wait">
@@ -208,7 +220,7 @@ export function JobReviewClient({ jobId }: { jobId: string }) {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.35 }}
-            className="grid gap-6 md:grid-cols-2 lg:grid-cols-3"
+            className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3"
           >
             {job.clips.map((clip) => (
               <ClipPreviewCard

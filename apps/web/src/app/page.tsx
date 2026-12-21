@@ -1,55 +1,32 @@
-import Link from "next/link";
-import { Sparkles } from "lucide-react";
 import { ClayReveal } from "@/components/ClayMotion";
 import { ClayUploadStudio } from "@/components/ClayUploadStudio";
-import { SoundToggle } from "@/components/SoundToggle";
+import { StudioHeader } from "@/components/StudioHeader";
 
 export default function HomePage() {
   return (
-    <main className="mx-auto max-w-4xl px-5 pb-24 pt-8 sm:px-8">
-      <header className="mb-12 flex items-center justify-between">
-        <Link href="/" className="group flex items-center gap-2.5">
-          <span className="clay-btn-primary flex h-10 w-10 items-center justify-center transition-transform group-hover:scale-105">
-            <Sparkles className="h-5 w-5" />
-          </span>
-          <span className="text-xl font-extrabold tracking-tight text-clay-ink">
-            Lexic
-          </span>
-        </Link>
-        <nav className="flex items-center gap-2">
-          <a
-            href="#how-it-works"
-            className="clay-pill hidden px-4 py-2 text-xs font-bold text-clay-muted hover:text-clay-ink sm:inline-block"
-          >
-            How it works
-          </a>
-          <a
-            href="#npm"
-            className="clay-pill hidden px-4 py-2 text-xs font-bold text-clay-muted hover:text-clay-ink sm:inline-block"
-          >
-            npm CLI
-          </a>
-          <SoundToggle />
-        </nav>
-      </header>
+    <main className="mx-auto max-w-[1000px] px-4 pb-24 pt-6 sm:px-8 sm:pt-8">
+      <StudioHeader />
 
       <ClayReveal className="mb-10 text-center">
-        <div className="clay-pill mb-5 inline-flex items-center gap-2 px-4 py-1.5 text-xs font-bold text-clay-accentDark">
-          <span>AI Short-Video Studio</span>
-          <span className="h-1.5 w-1.5 rounded-full bg-clay-mint" />
+        <div className="clay-white mb-5 inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-extrabold text-[#25234a]">
+          <span className="clay-orb-mint h-2.5 w-2.5 rounded-full" />
           <span>English · Hindi · Hinglish</span>
         </div>
-        <h1 className="mx-auto max-w-2xl text-4xl font-extrabold leading-[1.12] tracking-tight text-clay-ink sm:text-5xl">
+        <h1 className="mx-auto max-w-[700px] text-[clamp(2.1rem,5.2vw,3.5rem)] font-extrabold leading-[1.08] tracking-[-0.035em] text-[#25234a]">
           Drop a podcast. Give a command. Get viral shorts.
         </h1>
-        <p className="mx-auto mt-4 max-w-xl text-base leading-relaxed text-clay-muted">
-          No timelines. No manual tweaking. Lexic cuts your talking-head videos
-          into 30–60s hooks with animated captions, zooms, and filters — ready
-          for your approval.
+        <p className="mx-auto mt-4 max-w-[540px] text-[15px] font-medium leading-relaxed text-[#68668a] sm:text-base">
+          No timelines. No manual editing. Lexic cuts 30–60s hooks with animated
+          captions, zooms, and filters — ready for your approval.
         </p>
       </ClayReveal>
 
       <ClayUploadStudio />
+
+      <footer className="mt-16 flex flex-col items-center justify-between gap-2 text-xs font-semibold text-[#8583a3] sm:flex-row">
+        <span>Lexic Studio</span>
+        <span>Command-driven AI short-video editor</span>
+      </footer>
     </main>
   );
 }

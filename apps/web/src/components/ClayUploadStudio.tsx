@@ -14,28 +14,35 @@ import {
   Clapperboard,
   Copy,
   Film,
-  Sparkles,
+  Plus,
+  Search,
   Terminal,
-  UploadCloud,
-  Wand2,
+  Upload,
   X,
 } from "lucide-react";
 import { playUiSound } from "@/lib/sounds";
 import { CLAY_SPRING, ClayReveal } from "./ClayMotion";
+import { VideoShowcase } from "./VideoShowcase";
 import { VoiceCommandButton } from "./VoiceCommandButton";
 
 const SAMPLE_COMMANDS = [
-  "Find 3 sharpest 40s hooks with bold yellow captions",
-  "Pick founder lessons, keep zooms calm, warm podcast look",
-  "Extract 2 viral Hindi/Hinglish moments under 45 seconds",
+  "3 sharpest 40s hooks, bold captions",
+  "Calm zoom, clean studio look",
+  "2 viral Hinglish moments under 45s",
 ];
 
 const LANG_OPTIONS: Array<{ id: LanguageMode; label: string }> = [
-  { id: "auto", label: "Auto Lang" },
-  { id: "en", label: "English" },
+  { id: "auto", label: "Auto" },
+  { id: "en", label: "EN" },
   { id: "hi", label: "Hindi" },
   { id: "hinglish", label: "Hinglish" },
 ];
+
+const PRESET_CLAY_CLASS: Record<PresetId, { active: string; orb: string }> = {
+  "bold-viral": { active: "clay-mint", orb: "clay-orb-mint" },
+  "clean-studio": { active: "clay-sky", orb: "clay-orb-lavender" },
+  "warm-podcast": { active: "clay-butter", orb: "clay-orb-butter" },
+};
 
 export function ClayUploadStudio() {
   const router = useRouter();
@@ -68,7 +75,7 @@ export function ClayUploadStudio() {
     if (!f) return;
     if (!f.type.startsWith("video/") && !/\.(mp4|mov|mkv|webm)$/i.test(f.name)) {
       playUiSound("error");
-      setError("Please select a video file (MP4, MOV, MKV, or WEBM).");
+      setError("Please select an MP4, MOV, MKV, or WEBM video file.");
       return;
     }
     playUiSound("upload");
@@ -117,10 +124,46 @@ export function ClayUploadStudio() {
     setTimeout(() => setCopiedNpm(false), 1800);
   }
 
+  function handleUseShowcaseStyle(nextPreset: PresetId, nextLang: LanguageMode) {
+    setRefFile(null);
+    setCustomStyleId("");
+    setPresetId(nextPreset);
+    setLanguage(nextLang);
+    const el = document.getElementById("studio");
+    el?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   return (
-    <div className="space-y-12">
-      <ClayReveal delay={0.08}>
-        <form onSubmit={onSubmit} className="clay-card space-y-7 p-6 sm:p-9">
+    <div className="space-y-14 sm:space-y-16">
+      <ClayReveal delay={0.05}>
+        <form
+          id="studio"
+          onSubmit={onSubmit}
+          className="clay-lavender scroll-mt-8 space-y-6 rounded-[36px] p-5 sm:p-8"
+        >
+          {/* Top Status Row matching mockup pills */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="clay-mint flex h-12 w-12 items-center justify-center rounded-full text-[#164434]">
+                {file ? <Film className="h-5 w-5" /> : <Upload className="h-5 w-5" />}
+              </div>
+              <div>
+                <p className="text-base font-extrabold text-[#271f54]">
+                  {file ? "Video Loaded" : "New Short Project"}
+                </p>
+                <p className="text-xs font-semibold text-[#473c82]">
+                  Podcasts · Interviews · Talking Heads
+                </p>
+              </div>
+            </div>
+
+            <span className="clay-mint inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-extrabold">
+              <span className="clay-orb-mint h-2.5 w-2.5 rounded-full" />
+              {file ? "Ready" : "Active"}
+            </span>
+          </div>
+
+          {/* Puffy White Upload Zone */}
           <motion.div
             onDragOver={(e) => {
               e.preventDefault();
@@ -136,19 +179,20 @@ export function ClayUploadStudio() {
               playUiSound("click");
               inputRef.current?.click();
             }}
-            whileHover={{ scale: 1.005 }}
-            whileTap={{ scale: 0.992 }}
+            whileHover={{ scale: 1.008 }}
+            whileTap={{ scale: 0.99 }}
             transition={CLAY_SPRING}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
                 playUiSound("click");
                 inputRef.current?.click();
               }
             }}
-            className={`clay-inset cursor-pointer px-6 py-10 text-center transition-all ${
-              dragging ? "bg-violet-50/70 ring-2 ring-clay-accent" : ""
+            className={`clay-white cursor-pointer rounded-[28px] px-5 py-8 text-center transition-all sm:py-10 ${
+              dragging ? "ring-4 ring-white/80" : ""
             }`}
           >
             <input
@@ -158,58 +202,58 @@ export function ClayUploadStudio() {
               className="hidden"
               onChange={(e) => handleFile(e.target.files?.[0])}
             />
-            <motion.div
-              animate={dragging ? { y: -4, scale: 1.06 } : { y: 0, scale: 1 }}
-              transition={CLAY_SPRING}
-              className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-white/90 shadow-md"
-            >
-              {file ? (
-                <Film className="h-7 w-7 text-clay-accent" />
-              ) : (
-                <UploadCloud className="h-7 w-7 text-clay-accent" />
-              )}
-            </motion.div>
             <AnimatePresence mode="wait">
               {file ? (
                 <motion.div
                   key="selected"
-                  initial={{ opacity: 0, y: 6 }}
+                  initial={{ opacity: 0, y: 5 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
+                  exit={{ opacity: 0, y: -5 }}
                 >
-                  <p className="text-base font-bold text-clay-ink">{file.name}</p>
-                  <p className="mt-1 text-sm text-clay-muted">
-                    {(file.size / (1024 * 1024)).toFixed(1)} MB · Click to replace
+                  <p className="truncate px-2 text-base font-extrabold text-[#25234a]">
+                    {file.name}
+                  </p>
+                  <p className="mt-1 text-xs font-semibold text-[#68668a]">
+                    {(file.size / (1024 * 1024)).toFixed(1)} MB · Tap to replace
                   </p>
                 </motion.div>
               ) : (
                 <motion.div
                   key="empty"
-                  initial={{ opacity: 0, y: 6 }}
+                  initial={{ opacity: 0, y: 5 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
+                  exit={{ opacity: 0, y: -5 }}
+                  className="flex flex-col items-center gap-2"
                 >
-                  <p className="text-base font-bold text-clay-ink">
-                    Drop your podcast, interview, or talking-head video
+                  <span className="clay-pink mb-1 inline-flex h-12 w-12 items-center justify-center rounded-[16px]">
+                    <Plus className="h-6 w-6" />
+                  </span>
+                  <p className="text-base font-extrabold text-[#25234a]">
+                    Drop your raw video here
                   </p>
-                  <p className="mt-1 text-sm text-clay-muted">
-                    MP4, MOV, MKV or WEBM · Zero manual editing needed
+                  <p className="text-xs font-semibold text-[#68668a]">
+                    MP4, MOV, MKV or WEBM · Up to 500 MB
                   </p>
                 </motion.div>
               )}
             </AnimatePresence>
           </motion.div>
 
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-3">
-              <label
-                htmlFor="lexic-command"
-                className="flex items-center gap-2 text-sm font-bold text-clay-ink"
-              >
-                <Wand2 className="h-4 w-4 text-clay-accent" />
-                Give Lexic a command (type or speak)
-              </label>
+          {/* Soft Peach Cream Command Bar (Search... style from reference!) */}
+          <div className="space-y-2.5">
+            <div className="clay-peach flex items-center gap-2.5 rounded-full px-4 py-2">
+              <Search className="h-5 w-5 shrink-0 text-[#25234a]" />
+              <input
+                id="lexic-command"
+                type="text"
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                onFocus={() => playUiSound("click")}
+                placeholder="Tell Lexic how to edit… (e.g. 3 viral hooks, yellow captions)"
+                className="min-w-0 flex-1 bg-transparent py-1.5 text-sm font-bold text-[#25234a] placeholder:text-[#7c6157] focus:outline-none"
+              />
               <VoiceCommandButton
+                compact
                 onTranscript={(text) =>
                   setPrompt((prev) => (prev ? `${prev} ${text}` : text))
                 }
@@ -217,26 +261,18 @@ export function ClayUploadStudio() {
                 disabled={submitting}
               />
             </div>
-            <textarea
-              id="lexic-command"
-              rows={2}
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              placeholder="e.g., Find 3 strongest 40s hooks, bold yellow captions, punchy zoom on key numbers…"
-              className="clay-inset w-full resize-none border-0 bg-transparent px-5 py-4 text-sm text-clay-ink placeholder:text-clay-muted/75 focus:outline-none focus:ring-2 focus:ring-clay-accent/50"
-            />
+
             <div className="flex flex-wrap gap-2">
               {SAMPLE_COMMANDS.map((cmd) => (
                 <motion.button
                   key={cmd}
                   type="button"
-                  whileHover={{ y: -1 }}
-                  whileTap={{ scale: 0.96 }}
+                  whileTap={{ scale: 0.95 }}
                   onClick={() => {
                     playUiSound("click");
                     setPrompt(cmd);
                   }}
-                  className="clay-pill px-3.5 py-1.5 text-xs font-semibold text-clay-muted hover:text-clay-ink"
+                  className="clay-white rounded-full px-3.5 py-1.5 text-[11px] font-bold text-[#25234a]"
                 >
                   {cmd}
                 </motion.button>
@@ -244,12 +280,14 @@ export function ClayUploadStudio() {
             </div>
           </div>
 
+          {/* 3 Sculpted Style Pills + Reference Video */}
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-bold text-clay-ink">
-                Choose a style — or match a reference video
-              </p>
-              <div className="flex items-center gap-2">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-[#3d3178]">
+                Editing Style
+              </span>
+
+              <div>
                 <input
                   ref={refInputRef}
                   type="file"
@@ -271,10 +309,10 @@ export function ClayUploadStudio() {
                       initial={{ opacity: 0, scale: 0.92 }}
                       animate={{ opacity: 1, scale: 1 }}
                       exit={{ opacity: 0, scale: 0.92 }}
-                      className="clay-preset-active inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-bold text-clay-accentDark"
+                      className="clay-butter inline-flex h-9 items-center gap-2 rounded-full px-3.5 text-xs font-extrabold"
                     >
                       <Clapperboard className="h-3.5 w-3.5" />
-                      <span className="max-w-[160px] truncate">{refFile.name}</span>
+                      <span className="max-w-[140px] truncate">{refFile.name}</span>
                       <button
                         type="button"
                         onClick={() => {
@@ -291,51 +329,54 @@ export function ClayUploadStudio() {
                       key="ref-btn"
                       type="button"
                       whileHover={{ y: -1 }}
-                      whileTap={{ scale: 0.96 }}
+                      whileTap={{ scale: 0.95 }}
                       onClick={() => {
                         playUiSound("click");
                         refInputRef.current?.click();
                       }}
-                      className="clay-pill inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-clay-accent"
+                      className="clay-butter inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-extrabold"
                     >
-                      <Clapperboard className="h-3.5 w-3.5" />
-                      Add Reference Video
+                      <Plus className="h-3.5 w-3.5" />
+                      Reference Video
                     </motion.button>
                   )}
                 </AnimatePresence>
               </div>
             </div>
 
-            <div className={`grid gap-3 sm:grid-cols-3 transition-opacity ${refFile ? "opacity-55" : ""}`}>
+            <div className={`grid grid-cols-1 gap-3 sm:grid-cols-3 ${refFile ? "opacity-60" : ""}`}>
               {PRESET_LIST.map((preset) => {
-                const active = !refFile && !customStyleId && preset.id === presetId;
+                const pid = preset.id as PresetId;
+                const active = !refFile && !customStyleId && pid === presetId;
+                const styleMeta = PRESET_CLAY_CLASS[pid];
                 return (
                   <motion.button
                     key={preset.id}
                     type="button"
                     whileHover={{ y: -2 }}
-                    whileTap={{ scale: 0.97 }}
+                    whileTap={{ scale: 0.96 }}
                     transition={CLAY_SPRING}
                     onClick={() => {
                       playUiSound("toggle");
                       setRefFile(null);
                       setCustomStyleId("");
-                      setPresetId(preset.id as PresetId);
+                      setPresetId(pid);
                     }}
-                    className={`rounded-[22px] p-4 text-left transition-shadow ${
-                      active ? "clay-preset-active" : "clay-card"
+                    className={`rounded-[24px] p-4 text-left transition-all ${
+                      active ? styleMeta.active : "clay-white"
                     }`}
                   >
-                    <div className="mb-2 flex items-center justify-between">
-                      <span className="text-sm font-extrabold text-clay-ink">
+                    <div className="mb-1.5 flex items-center justify-between">
+                      <span className="text-sm font-extrabold text-[#25234a]">
                         {preset.name}
                       </span>
                       <span
-                        className="h-4 w-4 rounded-full shadow-inner"
-                        style={{ backgroundColor: preset.captions.colors.active }}
+                        className={`${
+                          active ? styleMeta.orb : "bg-[#dcdcef]"
+                        } h-3 w-3 rounded-full`}
                       />
                     </div>
-                    <p className="text-xs leading-relaxed text-clay-muted">
+                    <p className="text-xs font-medium leading-relaxed text-[#524f75]">
                       {preset.tagline}
                     </p>
                   </motion.button>
@@ -345,8 +386,8 @@ export function ClayUploadStudio() {
 
             {savedStyles.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 pt-1">
-                <span className="text-[11px] font-bold text-clay-muted">
-                  Saved reference styles:
+                <span className="text-[11px] font-extrabold text-[#3d3178]">
+                  Saved:
                 </span>
                 {savedStyles.map((style) => {
                   const active = !refFile && customStyleId === style.id;
@@ -360,16 +401,11 @@ export function ClayUploadStudio() {
                         setRefFile(null);
                         setCustomStyleId(style.id);
                       }}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold transition-all ${
-                        active
-                          ? "clay-preset-active rounded-full text-clay-accentDark"
-                          : "clay-pill text-clay-muted hover:text-clay-ink"
-                      }`}
+                      className={`${
+                        active ? "clay-mint" : "clay-white"
+                      } inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[11px] font-extrabold`}
                     >
-                      <span
-                        className="h-2.5 w-2.5 rounded-full"
-                        style={{ backgroundColor: style.captions.colors.active }}
-                      />
+                      <span className="clay-orb-mint h-2 w-2 rounded-full" />
                       {style.name}
                     </motion.button>
                   );
@@ -378,35 +414,36 @@ export function ClayUploadStudio() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+          {/* Bottom Controls + Coral "Create Shorts" Button (Confirm style!) */}
+          <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-2">
-              {LANG_OPTIONS.map((opt) => {
-                const active = language === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => {
-                      playUiSound("toggle");
-                      setLanguage(opt.id);
-                    }}
-                    className={`relative px-3.5 py-2 text-xs font-bold transition-colors ${
-                      active ? "text-clay-accentDark" : "clay-pill text-clay-muted hover:text-clay-ink"
-                    }`}
-                  >
-                    {active && (
-                      <motion.span
-                        layoutId="lang-pill"
-                        transition={CLAY_SPRING}
-                        className="clay-preset-active absolute inset-0 rounded-full"
-                      />
-                    )}
-                    <span className="relative z-10">{opt.label}</span>
-                  </button>
-                );
-              })}
+              <div className="clay-dock inline-flex items-center gap-1 rounded-full p-1">
+                {LANG_OPTIONS.map((opt) => {
+                  const active = language === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        playUiSound("toggle");
+                        setLanguage(opt.id);
+                      }}
+                      className="relative rounded-full px-3.5 py-1.5 text-xs font-extrabold text-[#25234a]"
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="lang-clay"
+                          transition={CLAY_SPRING}
+                          className="clay-sky absolute inset-0 rounded-full"
+                        />
+                      )}
+                      <span className="relative z-10">{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
 
-              <div className="clay-pill flex items-center gap-2 px-3.5 py-1.5 text-xs font-bold text-clay-muted">
+              <label className="clay-white inline-flex h-10 items-center gap-2 rounded-full px-4 text-xs font-bold text-[#68668a]">
                 <span>Clips</span>
                 <select
                   value={clipCount}
@@ -414,7 +451,7 @@ export function ClayUploadStudio() {
                     playUiSound("click");
                     setClipCount(Number(e.target.value));
                   }}
-                  className="bg-transparent font-extrabold text-clay-ink focus:outline-none"
+                  className="cursor-pointer bg-transparent font-extrabold text-[#25234a] focus:outline-none"
                 >
                   {[1, 2, 3, 4, 5].map((n) => (
                     <option key={n} value={n}>
@@ -422,7 +459,7 @@ export function ClayUploadStudio() {
                     </option>
                   ))}
                 </select>
-              </div>
+              </label>
             </div>
 
             <motion.button
@@ -431,9 +468,8 @@ export function ClayUploadStudio() {
               whileHover={{ y: -2, scale: 1.02 }}
               whileTap={{ scale: 0.96 }}
               transition={CLAY_SPRING}
-              className="clay-btn-primary inline-flex items-center gap-2 px-8 py-3.5 text-sm font-extrabold disabled:opacity-60"
+              className="clay-coral h-12 w-full rounded-full px-9 text-base font-extrabold tracking-tight disabled:opacity-60 sm:w-auto"
             >
-              <Sparkles className="h-4 w-4" />
               {submitting ? "Uploading…" : "Create Shorts"}
             </motion.button>
           </div>
@@ -441,10 +477,10 @@ export function ClayUploadStudio() {
           <AnimatePresence>
             {error && (
               <motion.p
-                initial={{ opacity: 0, y: 6 }}
+                initial={{ opacity: 0, y: 4 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                className="rounded-2xl bg-rose-100/90 px-4 py-3 text-sm font-semibold text-rose-700"
+                exit={{ opacity: 0, y: -4 }}
+                className="clay-pink rounded-2xl px-4 py-3 text-xs font-extrabold"
               >
                 {error}
               </motion.p>
@@ -453,71 +489,44 @@ export function ClayUploadStudio() {
         </form>
       </ClayReveal>
 
-      <section id="how-it-works" className="grid gap-5 sm:grid-cols-3">
-        {[
-          {
-            step: "01",
-            title: "Drop raw speech video",
-            body: "Built purely for podcasts, interviews, tutorials & talking heads — English, Hindi, or Hinglish.",
-          },
-          {
-            step: "02",
-            title: "Direct by command",
-            body: "No confusing timelines. Lexic auto-cuts 30–60s hooks, zooms, filters, and animated captions.",
-          },
-          {
-            step: "03",
-            title: "Approve & download",
-            body: "Preview live, tweak with one sentence, approve what you love, and export crisp 9:16 MP4s.",
-          },
-        ].map((item, idx) => (
-          <ClayReveal key={item.step} delay={0.14 + idx * 0.06}>
-            <motion.div
-              whileHover={{ y: -3 }}
-              transition={CLAY_SPRING}
-              className="clay-card h-full p-6"
-            >
-              <span className="clay-badge-amber inline-block px-3 py-1 text-xs font-extrabold">
-                {item.step}
-              </span>
-              <h3 className="mt-4 text-base font-extrabold text-clay-ink">
-                {item.title}
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-clay-muted">
-                {item.body}
-              </p>
-            </motion.div>
-          </ClayReveal>
-        ))}
-      </section>
+      {/* Live Video Showcase Section at Bottom */}
+      <VideoShowcase
+        selectedPreset={presetId}
+        onUseStyle={handleUseShowcaseStyle}
+      />
 
-      <ClayReveal delay={0.28}>
-        <section id="npm" className="clay-card flex flex-wrap items-center justify-between gap-4 p-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-violet-100 text-clay-accent shadow-inner">
+      {/* Minimal CLI Install Clay Card */}
+      <ClayReveal delay={0.18}>
+        <section
+          id="cli"
+          className="clay-white flex flex-col items-start justify-between gap-4 rounded-[30px] p-5 sm:flex-row sm:items-center sm:p-6"
+        >
+          <div className="flex items-center gap-3.5">
+            <span className="clay-sky flex h-12 w-12 shrink-0 items-center justify-center rounded-[16px]">
               <Terminal className="h-5 w-5" />
-            </div>
+            </span>
             <div>
-              <p className="text-sm font-extrabold text-clay-ink">
-                Run Lexic from npm on your own machine
+              <p className="text-sm font-extrabold text-[#25234a]">
+                Run Lexic locally via npm
               </p>
-              <p className="text-xs text-clay-muted">
-                Free AI adapters: Gemini · Groq · Grok/OpenRouter · Ollama
+              <p className="text-xs font-semibold text-[#68668a]">
+                Free AI adapters: Gemini · Groq · Grok · OpenRouter · Ollama
               </p>
             </div>
           </div>
+
           <motion.button
             type="button"
             whileHover={{ y: -1 }}
             whileTap={{ scale: 0.96 }}
             onClick={copyNpm}
-            className="clay-inset inline-flex items-center gap-3 px-4 py-2.5 font-mono text-xs font-bold text-clay-ink"
+            className="clay-butter inline-flex h-11 w-full items-center justify-between gap-3 rounded-full px-5 font-mono text-xs font-extrabold sm:w-auto sm:justify-start"
           >
             <span>npx lexic-ai studio</span>
             {copiedNpm ? (
-              <Check className="h-4 w-4 text-emerald-600" />
+              <Check className="h-4 w-4 text-[#164434]" />
             ) : (
-              <Copy className="h-4 w-4 text-clay-muted" />
+              <Copy className="h-4 w-4" />
             )}
           </motion.button>
         </section>

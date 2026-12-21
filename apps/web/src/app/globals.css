@@ -3,160 +3,217 @@
 @tailwind utilities;
 
 :root {
-  --clay-bg: #eef0f6;
-  --clay-surface: #f7f8fc;
-  --clay-inset: #e6ebf4;
-  --clay-ink: #1b1f33;
-  --clay-muted: #646c8a;
-  --clay-accent: #6c5ce7;
+  --clay-canvas: #fafafe;
+  --clay-ink: #25234a;
+  --clay-muted: #68668a;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
-  background:
-    radial-gradient(circle at 14% 12%, rgba(139, 124, 248, 0.18), transparent 36%),
-    radial-gradient(circle at 86% 10%, rgba(52, 211, 153, 0.14), transparent 34%),
-    radial-gradient(circle at 78% 88%, rgba(251, 191, 36, 0.13), transparent 38%),
-    radial-gradient(circle at 18% 84%, rgba(56, 189, 248, 0.1), transparent 36%),
-    var(--clay-bg);
+  background: var(--clay-canvas);
   color: var(--clay-ink);
   min-height: 100vh;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
 }
 
+/* Signature Puffy 3D Clay Recipes (matched to reference mockup) */
+.clay-white {
+  background: linear-gradient(155deg, #ffffff 0%, #f1f2f9 100%);
+  color: var(--clay-ink);
+  box-shadow:
+    12px 14px 28px rgba(132, 134, 178, 0.2),
+    -8px -8px 20px rgba(255, 255, 255, 0.98),
+    inset 4px 4px 8px rgba(255, 255, 255, 0.98),
+    inset -5px -6px 12px rgba(164, 168, 206, 0.2);
+}
+
+.clay-lavender {
+  background: linear-gradient(155deg, #d8cbff 0%, #bca8ff 100%);
+  color: #271f54;
+  box-shadow:
+    12px 16px 30px rgba(137, 113, 224, 0.28),
+    -6px -6px 18px rgba(255, 255, 255, 0.9),
+    inset 4px 5px 10px rgba(255, 255, 255, 0.62),
+    inset -5px -7px 14px rgba(119, 92, 212, 0.36);
+}
+
+.clay-coral {
+  background: linear-gradient(155deg, #ffa493 0%, #ff7d6b 100%);
+  color: #ffffff;
+  box-shadow:
+    0 14px 28px rgba(255, 112, 94, 0.34),
+    inset 3px 4px 9px rgba(255, 255, 255, 0.52),
+    inset -4px -6px 12px rgba(209, 73, 56, 0.34);
+}
+
+.clay-mint {
+  background: linear-gradient(155deg, #c2f5df 0%, #96e6c5 100%);
+  color: #164434;
+  box-shadow:
+    8px 11px 22px rgba(74, 189, 144, 0.26),
+    -4px -4px 12px rgba(255, 255, 255, 0.9),
+    inset 3px 4px 8px rgba(255, 255, 255, 0.72),
+    inset -4px -5px 10px rgba(56, 168, 123, 0.28);
+}
+
+.clay-butter {
+  background: linear-gradient(155deg, #fff2bf 0%, #ffe080 100%);
+  color: #4f3a08;
+  box-shadow:
+    8px 11px 22px rgba(235, 184, 52, 0.24),
+    -4px -4px 12px rgba(255, 255, 255, 0.9),
+    inset 3px 4px 8px rgba(255, 255, 255, 0.78),
+    inset -4px -5px 10px rgba(214, 154, 24, 0.28);
+}
+
+.clay-sky {
+  background: linear-gradient(155deg, #cbe6ff 0%, #9ecdfd 100%);
+  color: #1a3b61;
+  box-shadow:
+    8px 10px 20px rgba(99, 162, 232, 0.28),
+    -3px -3px 10px rgba(255, 255, 255, 0.9),
+    inset 3px 4px 8px rgba(255, 255, 255, 0.76),
+    inset -4px -5px 10px rgba(66, 132, 206, 0.28);
+}
+
+.clay-peach {
+  background: linear-gradient(155deg, #ffe7da 0%, #ffd3bd 100%);
+  color: var(--clay-ink);
+  box-shadow:
+    8px 10px 22px rgba(235, 162, 128, 0.22),
+    -5px -5px 14px rgba(255, 255, 255, 0.95),
+    inset 3px 4px 8px rgba(255, 255, 255, 0.78),
+    inset -4px -5px 10px rgba(214, 129, 92, 0.2);
+}
+
+.clay-pink {
+  background: linear-gradient(155deg, #ffd4e3 0%, #ffb0cc 100%);
+  color: #541d35;
+  box-shadow:
+    8px 10px 20px rgba(232, 124, 164, 0.24),
+    -4px -4px 10px rgba(255, 255, 255, 0.9),
+    inset 3px 4px 8px rgba(255, 255, 255, 0.7),
+    inset -4px -5px 10px rgba(204, 86, 132, 0.24);
+}
+
+/* Segmented navigation bar container (Home | Stats | Profile style) */
+.clay-dock {
+  background: linear-gradient(160deg, #ffffff 0%, #f0f1f8 100%);
+  border-radius: 26px;
+  padding: 6px;
+  box-shadow:
+    10px 12px 26px rgba(132, 134, 178, 0.2),
+    -6px -6px 16px rgba(255, 255, 255, 0.98),
+    inset 3px 3px 6px rgba(255, 255, 255, 0.96),
+    inset -3px -4px 8px rgba(154, 158, 198, 0.18);
+}
+
+/* Recessed slider/input track */
+.clay-inset {
+  background: #eceef7;
+  box-shadow:
+    inset 4px 4px 9px rgba(146, 150, 192, 0.26),
+    inset -4px -4px 9px rgba(255, 255, 255, 0.92);
+}
+
+/* Glossy tiny 3D status orbs (Active / Pending / Archived dots) */
+.clay-orb-mint {
+  background: radial-gradient(circle at 32% 30%, #9effda 0%, #2fc58c 72%, #1e9c6c 100%);
+  box-shadow: 0 2px 6px rgba(47, 197, 140, 0.45);
+}
+
+.clay-orb-butter {
+  background: radial-gradient(circle at 32% 30%, #fff0a6 0%, #f7b51d 72%, #d19008 100%);
+  box-shadow: 0 2px 6px rgba(247, 181, 29, 0.45);
+}
+
+.clay-orb-lavender {
+  background: radial-gradient(circle at 32% 30%, #e0d4ff 0%, #8f72ed 72%, #6849d1 100%);
+  box-shadow: 0 2px 6px rgba(143, 114, 237, 0.45);
+}
+
+/* Back-compat semantic aliases used across pages */
 .clay-card {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.92) 0%, #f5f7fc 100%);
-  border: 1px solid rgba(255, 255, 255, 0.72);
+  background: linear-gradient(155deg, #ffffff 0%, #f1f2f9 100%);
   border-radius: 30px;
   box-shadow:
-    18px 18px 36px rgba(154, 168, 192, 0.3),
-    -14px -14px 28px rgba(255, 255, 255, 0.94),
-    inset 0 2px 3px rgba(255, 255, 255, 0.95),
-    inset 0 -4px 10px rgba(154, 168, 192, 0.12);
+    14px 16px 34px rgba(132, 134, 178, 0.2),
+    -8px -8px 22px rgba(255, 255, 255, 0.98),
+    inset 4px 4px 9px rgba(255, 255, 255, 0.96),
+    inset -5px -6px 12px rgba(164, 168, 206, 0.2);
 }
 
 .clay-pill {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.92) 0%, #f3f5fb 100%);
-  border: 1px solid rgba(255, 255, 255, 0.72);
+  background: linear-gradient(155deg, #ffffff 0%, #f0f1f8 100%);
   border-radius: 999px;
+  color: var(--clay-ink);
   box-shadow:
-    7px 7px 16px rgba(154, 168, 192, 0.28),
-    -6px -6px 14px rgba(255, 255, 255, 0.94),
-    inset 0 1.5px 2px rgba(255, 255, 255, 0.92),
-    inset 0 -2px 5px rgba(154, 168, 192, 0.11);
-  transition: transform 150ms ease, box-shadow 150ms ease, color 150ms ease;
-}
-
-.clay-pill:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow:
-    10px 10px 20px rgba(154, 168, 192, 0.32),
-    -7px -7px 16px rgba(255, 255, 255, 0.98),
-    inset 0 1.5px 2px rgba(255, 255, 255, 0.95),
-    inset 0 -2px 5px rgba(154, 168, 192, 0.1);
+    6px 8px 16px rgba(132, 134, 178, 0.18),
+    -4px -4px 10px rgba(255, 255, 255, 0.96),
+    inset 2px 3px 6px rgba(255, 255, 255, 0.95),
+    inset -3px -4px 7px rgba(160, 164, 204, 0.2);
+  transition: transform 150ms ease, box-shadow 150ms ease;
 }
 
 .clay-pill:active:not(:disabled) {
   transform: translateY(1px);
-  box-shadow:
-    3px 3px 8px rgba(154, 168, 192, 0.26),
-    -2px -2px 6px rgba(255, 255, 255, 0.85),
-    inset 2px 2px 5px rgba(154, 168, 192, 0.16);
-}
-
-.clay-inset {
-  background: var(--clay-inset);
-  border: 1px solid rgba(255, 255, 255, 0.45);
-  border-radius: 24px;
-  box-shadow:
-    inset 6px 6px 13px rgba(154, 168, 192, 0.3),
-    inset -6px -6px 13px rgba(255, 255, 255, 0.86);
 }
 
 .clay-btn-primary {
-  background: linear-gradient(145deg, #8676ff 0%, #5c4ae7 100%);
-  border: 1px solid rgba(255, 255, 255, 0.26);
+  background: linear-gradient(155deg, #ffa493 0%, #ff7d6b 100%);
   color: #ffffff;
   border-radius: 999px;
   box-shadow:
-    0 14px 28px rgba(92, 74, 231, 0.34),
-    inset 0 3px 5px rgba(255, 255, 255, 0.4),
-    inset 0 -4px 9px rgba(45, 31, 145, 0.28);
+    0 12px 24px rgba(255, 112, 94, 0.34),
+    inset 3px 4px 8px rgba(255, 255, 255, 0.52),
+    inset -4px -6px 12px rgba(209, 73, 56, 0.32);
   transition: transform 150ms ease, box-shadow 150ms ease, opacity 150ms ease;
 }
 
 .clay-btn-primary:hover:not(:disabled) {
-  transform: translateY(-2px);
   box-shadow:
-    0 18px 34px rgba(92, 74, 231, 0.42),
-    inset 0 3px 6px rgba(255, 255, 255, 0.46),
-    inset 0 -4px 9px rgba(45, 31, 145, 0.25);
-}
-
-.clay-btn-primary:active:not(:disabled) {
-  transform: translateY(1px);
-  box-shadow:
-    0 6px 14px rgba(92, 74, 231, 0.3),
-    inset 0 2px 6px rgba(45, 31, 145, 0.3);
+    0 16px 30px rgba(255, 112, 94, 0.42),
+    inset 3px 4px 9px rgba(255, 255, 255, 0.56),
+    inset -4px -6px 12px rgba(209, 73, 56, 0.3);
 }
 
 .clay-btn-mint {
-  background: linear-gradient(145deg, #4ae5ae 0%, #1fb982 100%);
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  color: #0b2a20;
+  background: linear-gradient(155deg, #c2f5df 0%, #96e6c5 100%);
+  color: #164434;
   border-radius: 999px;
   box-shadow:
-    0 10px 22px rgba(31, 185, 130, 0.28),
-    inset 0 2px 4px rgba(255, 255, 255, 0.52),
-    inset 0 -3px 7px rgba(13, 102, 72, 0.2);
-  transition: transform 150ms ease, box-shadow 150ms ease;
-}
-
-.clay-btn-mint:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow:
-    0 14px 26px rgba(31, 185, 130, 0.34),
-    inset 0 2px 5px rgba(255, 255, 255, 0.58),
-    inset 0 -3px 7px rgba(13, 102, 72, 0.2);
-}
-
-.clay-btn-coral {
-  background: linear-gradient(145deg, #ff8da2 0%, #f05973 100%);
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  color: #fff;
-  border-radius: 999px;
-  box-shadow:
-    0 10px 20px rgba(240, 89, 115, 0.24),
-    inset 0 2px 4px rgba(255, 255, 255, 0.38),
-    inset 0 -3px 6px rgba(138, 28, 47, 0.2);
-  transition: transform 150ms ease;
-}
-
-.clay-btn-coral:hover:not(:disabled) {
-  transform: translateY(-1px);
+    6px 9px 18px rgba(74, 189, 144, 0.26),
+    inset 3px 4px 8px rgba(255, 255, 255, 0.72),
+    inset -4px -5px 10px rgba(56, 168, 123, 0.26);
 }
 
 .clay-badge-amber {
-  background: linear-gradient(145deg, #ffd666 0%, #f5ab1d 100%);
-  border: 1px solid rgba(255, 255, 255, 0.42);
-  color: #3a2600;
+  background: linear-gradient(155deg, #fff2bf 0%, #ffe080 100%);
+  color: #4f3a08;
   border-radius: 999px;
   box-shadow:
-    0 6px 14px rgba(245, 171, 29, 0.24),
-    inset 0 2px 3px rgba(255, 255, 255, 0.58);
+    5px 6px 14px rgba(235, 184, 52, 0.24),
+    inset 2px 3px 6px rgba(255, 255, 255, 0.78),
+    inset -3px -4px 7px rgba(214, 154, 24, 0.26);
 }
 
 .clay-preset-active {
-  background: linear-gradient(145deg, #f2eeff 0%, #e4dcff 100%);
-  border: 1px solid rgba(111, 94, 246, 0.48);
+  background: linear-gradient(155deg, #d8cbff 0%, #bca8ff 100%);
+  color: #271f54;
   box-shadow:
-    0 12px 24px rgba(111, 94, 246, 0.16),
-    -6px -6px 16px rgba(255, 255, 255, 0.94),
-    inset 0 2px 4px rgba(255, 255, 255, 0.85),
-    inset 0 -3px 6px rgba(111, 94, 246, 0.12);
+    0 12px 24px rgba(137, 113, 224, 0.3),
+    inset 3px 4px 9px rgba(255, 255, 255, 0.65),
+    inset -4px -6px 12px rgba(119, 92, 212, 0.35);
 }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
