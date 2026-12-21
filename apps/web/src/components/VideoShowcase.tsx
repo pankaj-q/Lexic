@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { Player } from "@remotion/player";
 import {
   getPreset,
@@ -12,7 +12,7 @@ import {
   type PresetId,
 } from "@lexic/schema";
 import { ShortClip } from "@lexic/remotion";
-import { ArrowRight, Check, Play } from "lucide-react";
+import { ArrowRight, Check, Play, Trash2 } from "lucide-react";
 import { playUiSound } from "@/lib/sounds";
 import { CLAY_SPRING, ClayReveal } from "./ClayMotion";
 
@@ -149,6 +149,7 @@ export function VideoShowcase({
   onUseStyle: (presetId: PresetId, lang: LanguageMode) => void;
 }) {
   const [recentJobs, setRecentJobs] = useState<JobRecord[]>([]);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const demoClips = useMemo(
     () =>
@@ -168,45 +169,115 @@ export function VideoShowcase({
       .catch(() => undefined);
   }, []);
 
+  async function handleDeleteJob(jobId: string) {
+    playUiSound("discard");
+    setDeletingId(jobId);
+    try {
+      const res = await fetch(`/api/jobs/${jobId}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Delete failed");
+      setRecentJobs((prev) => prev.filter((j) => j.id !== jobId));
+    } catch {
+      playUiSound("error");
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  async function handleClearAllRecent() {
+    playUiSound("discard");
+    setDeletingId("all");
+    try {
+      await Promise.all(
+        recentJobs.map((j) => fetch(`/api/jobs/${j.id}`, { method: "DELETE" })),
+      );
+      setRecentJobs([]);
+    } catch {
+      playUiSound("error");
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   return (
     <section id="showcase" className="scroll-mt-10 space-y-8">
-      {recentJobs.length > 0 && (
-        <ClayReveal delay={0.1}>
-          <div className="space-y-3">
-            <div className="flex items-center justify-between px-1">
+      <AnimatePresence>
+        {recentJobs.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={CLAY_SPRING}
+            className="space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
               <h2 className="text-lg font-extrabold tracking-[-0.02em] text-[#25234a]">
                 Recent Shorts
               </h2>
-              <span className="clay-mint inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-extrabold">
-                <span className="clay-orb-mint h-2.5 w-2.5 rounded-full" />
-                {recentJobs.length} Saved
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="clay-mint inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-extrabold">
+                  <span className="clay-orb-mint h-2.5 w-2.5 rounded-full" />
+                  {recentJobs.length} Saved
+                </span>
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.94 }}
+                  disabled={deletingId !== null}
+                  onClick={handleClearAllRecent}
+                  className="clay-pink inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-extrabold disabled:opacity-50"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  Clear all
+                </motion.button>
+              </div>
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              {recentJobs.map((job) => (
-                <Link
-                  key={job.id}
-                  href={`/jobs/${job.id}`}
-                  onClick={() => playUiSound("click")}
-                  className="clay-white flex items-center justify-between gap-3 rounded-[22px] p-4 transition-transform hover:-translate-y-1"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-extrabold text-[#25234a]">
-                      {job.sourceFileName}
-                    </p>
-                    <p className="mt-0.5 text-[11px] font-semibold text-[#68668a]">
-                      {job.clips.length} clip{job.clips.length === 1 ? "" : "s"} · {job.stage}
-                    </p>
-                  </div>
-                  <span className="clay-butter flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px]">
-                    <Play className="h-3.5 w-3.5 fill-current" />
-                  </span>
-                </Link>
-              ))}
+              <AnimatePresence>
+                {recentJobs.map((job) => (
+                  <motion.div
+                    key={job.id}
+                    layout
+                    initial={{ opacity: 0, scale: 0.96 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.9 }}
+                    transition={CLAY_SPRING}
+                    className="clay-white flex items-center justify-between gap-2 rounded-[22px] p-3.5"
+                  >
+                    <Link
+                      href={`/jobs/${job.id}`}
+                      onClick={() => playUiSound("click")}
+                      className="flex min-w-0 flex-1 items-center gap-2.5"
+                    >
+                      <span className="clay-butter flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px]">
+                        <Play className="h-3.5 w-3.5 fill-current" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-extrabold text-[#25234a]">
+                          {job.sourceFileName}
+                        </p>
+                        <p className="mt-0.5 text-[11px] font-semibold text-[#68668a]">
+                          {job.clips.length} clip{job.clips.length === 1 ? "" : "s"} · {job.stage}
+                        </p>
+                      </div>
+                    </Link>
+
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.9 }}
+                      disabled={deletingId !== null}
+                      onClick={() => handleDeleteJob(job.id)}
+                      className="clay-pink flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] disabled:opacity-50"
+                      title={`Delete ${job.sourceFileName}`}
+                      aria-label={`Delete ${job.sourceFileName}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </motion.button>
+                  </motion.div>
+                ))}
+              </AnimatePresence>
             </div>
-          </div>
-        </ClayReveal>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <div className="flex flex-wrap items-end justify-between gap-3 px-1">
         <div>

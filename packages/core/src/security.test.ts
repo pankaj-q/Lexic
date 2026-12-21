@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { describe, it } from "node:test";
 import { EDLPatchSchema } from "@lexic/schema";
+import { LexicStore } from "./store.js";
 import {
   assertAllowedExtension,
   assertPublicHttpsUrl,
@@ -79,5 +83,25 @@ describe("@lexic/core security", () => {
         captions: { activeColor: "red; background:url(https://evil.test)" },
       }),
     );
+  });
+
+  it("deletes recent job and upload dirs safely and rejects traversal ids", async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "lexic-del-"));
+    try {
+      const store = new LexicStore(tmpDir);
+      const jobDir = store.jobDir("job_safe1");
+      const uploadDir = path.join(tmpDir, "uploads", "job_safe1");
+      await fs.mkdir(jobDir, { recursive: true });
+      await fs.mkdir(uploadDir, { recursive: true });
+      await fs.writeFile(path.join(jobDir, "job.json"), "{}");
+      await fs.writeFile(path.join(uploadDir, "video.mp4"), "data");
+
+      await assert.rejects(() => store.deleteJob("../outside"));
+      await store.deleteJob("job_safe1");
+      await assert.rejects(() => fs.stat(jobDir));
+      await assert.rejects(() => fs.stat(uploadDir));
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
   });
 });

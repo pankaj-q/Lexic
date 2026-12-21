@@ -21,3 +21,17 @@ export async function GET(
     return NextResponse.json({ error: "Invalid job id" }, { status: 400 });
   }
 }
+
+export async function DELETE(
+  _req: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  const { id } = await context.params;
+  const lexic = getLexic();
+  try {
+    await lexic.store.deleteJob(id);
+    return NextResponse.json({ ok: true });
+  } catch {
+    return NextResponse.json({ error: "Invalid job id" }, { status: 400 });
+  }
+}

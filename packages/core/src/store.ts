@@ -109,6 +109,16 @@ export class LexicStore {
     }
   }
 
+  async deleteJob(jobId: string): Promise<void> {
+    const safeId = assertSafeId(jobId, "jobId");
+    const jobPath = resolvePathWithin(this.dataDir, "jobs", safeId);
+    const uploadsPath = resolvePathWithin(this.dataDir, "uploads", safeId);
+    await Promise.all([
+      fs.rm(jobPath, { recursive: true, force: true }),
+      fs.rm(uploadsPath, { recursive: true, force: true }),
+    ]);
+  }
+
   async saveTranscript(jobId: string, transcript: TranscriptResult): Promise<void> {
     await this.writeJsonAtomic(this.transcriptPath(jobId), transcript);
   }
