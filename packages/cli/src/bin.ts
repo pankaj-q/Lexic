@@ -1,6 +1,8 @@
 #!/usr/bin/env node
+import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import {
   Lexic,
@@ -13,16 +15,28 @@ import {
   PRESET_LIST,
 } from "@lexic/core";
 
+function readCliVersion(): string {
+  try {
+    const dir = path.dirname(fileURLToPath(import.meta.url));
+    const pkgPath = path.resolve(dir, "..", "package.json");
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8")) as { version?: string };
+    return pkg.version ?? "0.1.0";
+  } catch {
+    return "0.1.0";
+  }
+}
+
 function printHelp(): void {
   console.log(`
-Lexic — Command-driven short-video editor for podcasts & talking-head videos
+Lexic v${readCliVersion()} — Command-driven short-video editor for podcasts & talking-head videos
 
 Usage:
+  lexic --version                      Show installed version
   lexic doctor                         Check ffmpeg, Node & configured AI/ASR providers
-  lexic presets                        List the 3 Phase 1 starter presets
+  lexic presets                        List the 3 starter presets
   lexic analyze-style <ref.mp4>        Extract a reusable StyleBlueprint from a reference video
   lexic edit <video> [options]         Auto-cut clips, generate captions/zooms & export MP4s
-  lexic studio                         Start the local Claymorphic Web Studio
+  lexic studio                         Start local Claymorphic Web Studio (or open live app)
 
 Options for "edit":
   -p, --prompt <text>      Editing intent command (e.g. "3 punchy hooks, bold yellow captions")
@@ -41,7 +55,7 @@ Options for "edit":
 async function runDoctor(): Promise<void> {
   const cfg = loadConfigFromEnv();
   const ff = await checkFfmpeg();
-  console.log("Lexic Doctor\n");
+  console.log(`Lexic Doctor (v${readCliVersion()})\n`);
   console.log(`- Node.js:       ${process.version}`);
   console.log(`- FFmpeg:        ${ff.ok ? `OK (${ff.version})` : `MISSING (${ff.error})`}`);
   console.log(`- LLM Provider:  ${cfg.llm.provider}${cfg.llm.model ? ` (${cfg.llm.model})` : ""}`);
@@ -144,6 +158,18 @@ async function runEdit(args: string[]): Promise<void> {
 }
 
 function runStudio(): void {
+  const webPkg = path.join(process.cwd(), "apps", "web", "package.json");
+  if (!fs.existsSync(webPkg)) {
+    console.log(`
+Lexic Web Studio is live at:
+  https://lexic.bpankaj.online
+
+To run the Web Studio locally from source:
+  git clone https://github.com/pankaj-q/Lexic.git
+  cd Lexic && cp .env.example .env && pnpm install && pnpm dev
+`);
+    return;
+  }
   console.log("Starting Lexic Claymorphic Studio (http://localhost:3000)…");
   const child = spawn("pnpm", ["--filter", "@lexic/web", "dev"], {
     stdio: "inherit",
@@ -160,6 +186,10 @@ async function main(): Promise<void> {
     printHelp();
     return;
   }
+  if (command === "-v" || command === "--version" || command === "version") {
+    console.log(`lexic-ai v${readCliVersion()}`);
+    return;
+  }
   if (command === "doctor") {
     await runDoctor();
     return;
@@ -174,7 +204,7 @@ async function main(): Promise<void> {
   if (command === "analyze-style") {
     const refFile = rest[0];
     if (!refFile) {
-      console.error("Usage: lexic analyze-style <reference.mp4> [--name 'My Style']");
+      console.error("Usage: lexic analyze-style <reference.mp4>");
       process.exitCode = 1;
       return;
     }

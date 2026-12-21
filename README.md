@@ -1,5 +1,10 @@
 # Lexic
 
+[![CI & Deploy](https://github.com/pankaj-q/Lexic/actions/workflows/deploy.yml/badge.svg)](https://github.com/pankaj-q/Lexic/actions/workflows/deploy.yml)
+[![Latest Release](https://img.shields.io/github/v/release/pankaj-q/Lexic?label=release&color=6C5CE7)](https://github.com/pankaj-q/Lexic/releases)
+[![npm version](https://img.shields.io/npm/v/lexic-ai?color=FF7D6B)](https://www.npmjs.com/package/lexic-ai)
+[![Live App](https://img.shields.io/badge/live-lexic.bpankaj.online-38C991)](https://lexic.bpankaj.online)
+
 Command-driven automatic short-video editor for **podcasts, interviews, tutorials, and talking-head videos** — supporting **English, Hindi, and Hinglish** captions with zero manual timeline editing.
 
 ## What's Included (Phases 0–4)

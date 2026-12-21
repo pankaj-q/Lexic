@@ -1,0 +1,92 @@
+name: Release & Publish npm
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (e.g. v0.1.0)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  release:
+    name: Release GitHub & Publish lexic-ai
+    runs-on: ubuntu-latest
+    env:
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Install dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Build & test monorepo
+        run: pnpm build && pnpm test
+
+      - name: Resolve & verify version
+        id: meta
+        run: |
+          PKG_VER=$(node -p "require('./packages/cli/package.json').version")
+          if [ "${{ github.event_name }}" = "push" ]; then
+            TAG="${GITHUB_REF_NAME}"
+            if [ "$TAG" != "v$PKG_VER" ]; then
+              echo "::error::Tag $TAG does not match packages/cli/package.json version v$PKG_VER"
+              exit 1
+            fi
+          else
+            TAG="${{ inputs.tag }}"
+            if [ -z "$TAG" ]; then
+              TAG="v$PKG_VER"
+            fi
+          fi
+          echo "version=$PKG_VER" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Pack standalone CLI tarball
+        working-directory: packages/cli
+        run: npm pack
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          VER="${{ steps.meta.outputs.version }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists — skipping creation."
+          else
+            gh release create "$TAG" packages/cli/lexic-ai-*.tgz \
+              --title "Lexic $TAG" \
+              --generate-notes
+          fi
+          echo "### Lexic Release $TAG (v$VER)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish lexic-ai to npm
+        working-directory: packages/cli
+        run: |
+          if [ -z "$NPM_TOKEN" ]; then
+            echo "::warning::NPM_TOKEN secret is not set. GitHub Release was created; add NPM_TOKEN under Repo Settings -> Secrets -> Actions to auto-publish to npm."
+            exit 0
+          fi
+          NODE_AUTH_TOKEN="$NPM_TOKEN" npm publish --provenance --access public

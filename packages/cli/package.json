@@ -1,26 +1,39 @@
 {
   "name": "lexic-ai",
   "version": "0.1.0",
-  "description": "Automatic command-driven short-video editor for podcasts, interviews, and talking-head videos (English, Hindi & Hinglish).",
+  "description": "Command-driven AI short-video editor for podcasts, interviews, and talking-head videos (English, Hindi & Hinglish).",
   "type": "module",
   "bin": {
-    "lexic": "./dist/bin.js"
+    "lexic": "./dist/bin.js",
+    "lexic-ai": "./dist/bin.js"
   },
   "files": [
     "dist",
     "README.md"
   ],
+  "engines": {
+    "node": ">=20"
+  },
+  "homepage": "https://lexic.bpankaj.online",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pankaj-q/Lexic.git",
+    "directory": "packages/cli"
+  },
+  "bugs": {
+    "url": "https://github.com/pankaj-q/Lexic/issues"
+  },
   "scripts": {
-    "build": "tsc -p tsconfig.json && chmod +x dist/bin.js",
+    "build": "esbuild src/bin.ts --bundle --platform=node --format=esm --target=node20 --outfile=dist/bin.js --external:@remotion/bundler --external:@remotion/renderer --banner:js=\"import { createRequire as __lexicCreateRequire } from 'node:module'; const require = __lexicCreateRequire(import.meta.url);\" && chmod +x dist/bin.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "prepublishOnly": "pnpm build",
     "clean": "rm -rf dist"
   },
-  "dependencies": {
-    "@lexic/core": "workspace:*",
-    "@lexic/schema": "workspace:*"
-  },
   "devDependencies": {
+    "@lexic/core": "workspace:*",
+    "@lexic/schema": "workspace:*",
     "@types/node": "^22.10.0",
+    "esbuild": "^0.28.1",
     "typescript": "^5.7.3"
   },
   "keywords": [
@@ -31,6 +44,7 @@
     "ai",
     "captions",
     "hinglish",
+    "hindi",
     "remotion",
     "ffmpeg"
   ],
