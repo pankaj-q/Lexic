@@ -12,6 +12,7 @@ import {
   UploadCloud,
   Wand2,
 } from "lucide-react";
+import { VoiceCommandButton } from "./VoiceCommandButton";
 
 const SAMPLE_COMMANDS = [
   "Find 3 sharpest 40s hooks with bold yellow captions",
@@ -136,13 +137,22 @@ export function ClayUploadStudio() {
         </div>
 
         <div className="space-y-3">
-          <label
-            htmlFor="lexic-command"
-            className="flex items-center gap-2 text-sm font-bold text-clay-ink"
-          >
-            <Wand2 className="h-4 w-4 text-clay-accent" />
-            Give Lexic a command
-          </label>
+          <div className="flex items-center justify-between gap-3">
+            <label
+              htmlFor="lexic-command"
+              className="flex items-center gap-2 text-sm font-bold text-clay-ink"
+            >
+              <Wand2 className="h-4 w-4 text-clay-accent" />
+              Give Lexic a command (type or speak)
+            </label>
+            <VoiceCommandButton
+              onTranscript={(text) =>
+                setPrompt((prev) => (prev ? `${prev} ${text}` : text))
+              }
+              onError={(msg) => setError(msg)}
+              disabled={submitting}
+            />
+          </div>
           <textarea
             id="lexic-command"
             rows={2}

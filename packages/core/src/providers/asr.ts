@@ -227,3 +227,60 @@ export async function transcribeVideo(
   }
   return transcribeWithGroq(videoPath, workDir, groqApiKey, language);
 }
+
+/**
+ * Transcribes a short voice-command audio clip (webm/ogg/wav/mp3) into plain text.
+ * Supports free Groq Whisper or local offline MLX sidecar.
+ */
+export async function transcribeAudioBuffer(opts: {
+  buffer: Buffer;
+  fileName: string;
+  mimeType: string;
+  config: LexicConfig;
+}): Promise<{ text: string; provider: string }> {
+  const { provider, groqApiKey, mlxWorkerUrl } = opts.config.asr;
+
+  if (provider === "groq-whisper" && groqApiKey) {
+    const form = new FormData();
+    form.append(
+      "file",
+      new Blob([new Uint8Array(opts.buffer)], { type: opts.mimeType || "audio/webm" }),
+      opts.fileName || "command.webm",
+    );
+    form.append("model", "whisper-large-v3-turbo");
+    form.append("response_format", "json");
+
+    const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${groqApiKey}` },
+      body: form,
+    });
+    if (!res.ok) {
+      throw new Error(`Groq Voice ASR ${res.status}: ${await res.text()}`);
+    }
+    const data = (await res.json()) as { text?: string };
+    return { text: (data.text ?? "").trim(), provider: "groq-whisper" };
+  }
+
+  if (provider === "mlx-whisper") {
+    const form = new FormData();
+    form.append(
+      "audio",
+      new Blob([new Uint8Array(opts.buffer)], { type: opts.mimeType || "audio/webm" }),
+      opts.fileName || "command.webm",
+    );
+    const res = await fetch(`${mlxWorkerUrl.replace(/\/$/, "")}/transcribe-audio`, {
+      method: "POST",
+      body: form,
+    });
+    if (!res.ok) {
+      throw new Error(`MLX voice endpoint ${res.status}: ${await res.text()}`);
+    }
+    const data = (await res.json()) as { text?: string };
+    return { text: (data.text ?? "").trim(), provider: "mlx-whisper" };
+  }
+
+  throw new Error(
+    "Voice commands require GROQ_API_KEY (free tier) or the local MLX sidecar (ASR_PROVIDER=mlx-whisper).",
+  );
+}

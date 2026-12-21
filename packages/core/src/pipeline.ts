@@ -17,8 +17,9 @@ import {
 } from "./director.js";
 import { probeVideo } from "./ffmpeg.js";
 import { applyEDLPatch } from "./guardrails.js";
-import { transcribeVideo } from "./providers/asr.js";
+import { transcribeAudioBuffer, transcribeVideo } from "./providers/asr.js";
 import { createLLMClient } from "./providers/llm.js";
+import { analyzeReframeTrack } from "./reframe.js";
 import { renderClipToMp4, type RenderClipResult } from "./renderer.js";
 import { LexicStore } from "./store.js";
 
@@ -129,23 +130,37 @@ export class Lexic {
         llm,
       });
 
-      if (job.language === "hinglish" || job.language === "hi") {
-        job = await this.updateJob(
-          job,
-          {
-            stage: "guardrails",
-            progress: 86,
-            message: `Polishing ${job.language} captions & safety guardrails…`,
-          },
-          input.onProgress,
-        );
-        clips = await Promise.all(
-          clips.map(async (c) => ({
-            ...c,
-            captionWords: await transliterateCaptionWords(c.captionWords, job.language, llm),
-          })),
-        );
-      }
+      job = await this.updateJob(
+        job,
+        {
+          stage: "guardrails",
+          progress: 86,
+          message: "Tracking active speaker & polishing captions…",
+        },
+        input.onProgress,
+      );
+
+      clips = await Promise.all(
+        clips.map(async (c) => {
+          const seg = c.segments[0];
+          const reframeTrack = seg
+            ? await analyzeReframeTrack({
+                videoPath: job.sourceVideoPath,
+                startMs: seg.sourceStartMs,
+                endMs: seg.sourceEndMs,
+                mode: c.blueprint.camera.reframeMode,
+                workerUrl: this.config.asr.mlxWorkerUrl,
+              })
+            : c.reframeTrack;
+
+          const captionWords =
+            job.language === "hinglish" || job.language === "hi"
+              ? await transliterateCaptionWords(c.captionWords, job.language, llm)
+              : c.captionWords;
+
+          return { ...c, reframeTrack, captionWords };
+        }),
+      );
 
       job = await this.updateJob(
         job,
@@ -300,5 +315,16 @@ export class Lexic {
       results.push(result);
     }
     return results;
+  }
+
+  async transcribeVoiceCommand(opts: {
+    buffer: Buffer;
+    fileName: string;
+    mimeType: string;
+  }): Promise<{ text: string; provider: string }> {
+    return transcribeAudioBuffer({
+      ...opts,
+      config: this.config,
+    });
   }
 }

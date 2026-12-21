@@ -1,7 +1,13 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { ClipEDL } from "@lexic/schema";
-import { createClipSlice, renderSimpleFfmpegFallback } from "./ffmpeg.js";
+import {
+  concatClipSegments,
+  createClipSlice,
+  mixSfxIntoVideo,
+  renderSimpleFfmpegFallback,
+} from "./ffmpeg.js";
+import { ensureSfxAssets } from "./sfx.js";
 
 export interface RenderClipOptions {
   clip: ClipEDL;
@@ -13,6 +19,8 @@ export interface RenderClipOptions {
 export interface RenderClipResult {
   outPath: string;
   engine: "remotion" | "ffmpeg-fallback";
+  segmentCount: number;
+  sfxCount: number;
 }
 
 export async function renderClipToMp4(
@@ -21,21 +29,55 @@ export async function renderClipToMp4(
   await fs.mkdir(path.dirname(opts.outPath), { recursive: true });
   await fs.mkdir(opts.tempDir, { recursive: true });
 
-  const seg = opts.clip.segments[0];
-  if (!seg) {
+  if (opts.clip.segments.length === 0) {
     throw new Error(`Clip ${opts.clip.clipId} has no segments`);
   }
 
-  const slicePath = path.join(opts.tempDir, `${opts.clip.clipId}_slice.mp4`);
-  await createClipSlice({
-    sourceVideoPath: opts.clip.sourceVideoPath,
-    outPath: slicePath,
-    startMs: seg.sourceStartMs,
-    endMs: seg.sourceEndMs,
-    normalizeAudio: opts.clip.blueprint.audio.normalize,
-    targetLufs: opts.clip.blueprint.audio.targetLufs,
-    fps: opts.clip.blueprint.resolution.fps,
-  });
+  const fps = opts.clip.blueprint.resolution.fps;
+  const slicePaths: string[] = [];
+
+  for (let i = 0; i < opts.clip.segments.length; i++) {
+    const seg = opts.clip.segments[i]!;
+    const segPath = path.join(opts.tempDir, `${opts.clip.clipId}_seg_${i + 1}.mp4`);
+    await createClipSlice({
+      sourceVideoPath: opts.clip.sourceVideoPath,
+      outPath: segPath,
+      startMs: seg.sourceStartMs,
+      endMs: seg.sourceEndMs,
+      normalizeAudio: opts.clip.blueprint.audio.normalize,
+      targetLufs: opts.clip.blueprint.audio.targetLufs,
+      fps,
+    });
+    slicePaths.push(segPath);
+  }
+
+  const joinedPath = path.join(opts.tempDir, `${opts.clip.clipId}_joined.mp4`);
+  await concatClipSegments({ segmentPaths: slicePaths, outPath: joinedPath });
+
+  let baseVideoPath = joinedPath;
+  let mixedSfxCount = 0;
+  if (opts.clip.blueprint.audio.enableSfx && opts.clip.sfxEvents.length > 0) {
+    try {
+      const sfxAssets = await ensureSfxAssets(path.join(opts.tempDir, "sfx"));
+      const sfxInputs = opts.clip.sfxEvents.map((ev) => ({
+        filePath: sfxAssets[ev.type],
+        atMs: ev.atMs,
+        gainDb: ev.gainDb,
+      }));
+      const mixedPath = path.join(opts.tempDir, `${opts.clip.clipId}_mixed.mp4`);
+      baseVideoPath = await mixSfxIntoVideo({
+        videoPath: joinedPath,
+        outPath: mixedPath,
+        sfx: sfxInputs,
+      });
+      mixedSfxCount = sfxInputs.length;
+    } catch (err) {
+      console.warn(
+        "SFX mixing skipped:",
+        err instanceof Error ? err.message : err,
+      );
+    }
+  }
 
   if (opts.remotionEntryPath) {
     try {
@@ -49,7 +91,7 @@ export async function renderClipToMp4(
 
       const inputProps = {
         clip: opts.clip,
-        videoSrc: `file://${slicePath}`,
+        videoSrc: `file://${baseVideoPath}`,
         useOffthread: true,
         startFromFrame: 0,
       };
@@ -69,7 +111,12 @@ export async function renderClipToMp4(
         chromiumOptions: { disableWebSecurity: true },
       });
 
-      return { outPath: opts.outPath, engine: "remotion" };
+      return {
+        outPath: opts.outPath,
+        engine: "remotion",
+        segmentCount: slicePaths.length,
+        sfxCount: mixedSfxCount,
+      };
     } catch (err) {
       console.warn(
         "Remotion render unavailable, falling back to FFmpeg crop/grade:",
@@ -79,7 +126,7 @@ export async function renderClipToMp4(
   }
 
   await renderSimpleFfmpegFallback({
-    clipPath: slicePath,
+    clipPath: baseVideoPath,
     outPath: opts.outPath,
     width: opts.clip.blueprint.resolution.width,
     height: opts.clip.blueprint.resolution.height,
@@ -88,5 +135,10 @@ export async function renderClipToMp4(
     saturation: opts.clip.blueprint.color.saturation,
   });
 
-  return { outPath: opts.outPath, engine: "ffmpeg-fallback" };
+  return {
+    outPath: opts.outPath,
+    engine: "ffmpeg-fallback",
+    segmentCount: slicePaths.length,
+    sfxCount: mixedSfxCount,
+  };
 }

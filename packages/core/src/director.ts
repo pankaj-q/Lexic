@@ -17,6 +17,7 @@ import {
   snapRangeToWords,
 } from "./guardrails.js";
 import type { LLMClient } from "./providers/llm.js";
+import { planSfxEvents } from "./sfx.js";
 
 const DirectorClipSuggestionSchema = z.object({
   title: z.string().min(1),
@@ -109,6 +110,10 @@ function buildHeuristicClips(opts: {
     const captionWords = extractClipCaptionWords(opts.transcript.words, snapped.startMs, snapped.endMs);
     const firstFew = captionWords.slice(0, 6).map((w) => w.text).join(" ");
 
+    const zoomEvents = clampZoomEvents(buildAutoZooms(dur, opts.presetId), dur, {
+      minCooldownMs: blueprint.camera.minCooldownMs,
+    });
+
     clips.push({
       clipId: `clip_${String(i + 1).padStart(2, "0")}`,
       jobId: opts.jobId,
@@ -124,10 +129,11 @@ function buildHeuristicClips(opts: {
       durationMs: dur,
       sourceVideoPath: opts.sourceVideoPath,
       segments: [{ id: "seg_1", sourceStartMs: snapped.startMs, sourceEndMs: snapped.endMs, reason: "hook" }],
-      zoomEvents: clampZoomEvents(buildAutoZooms(dur, opts.presetId), dur, {
-        minCooldownMs: blueprint.camera.minCooldownMs,
-      }),
+      reframeTrack: [{ timelineMs: 0, cx: 0.5, cy: 0.36 }],
+      zoomEvents,
+      sfxEvents: planSfxEvents(zoomEvents, blueprint),
       captionWords,
+      silenceTightened: false,
       progressBar: true,
       commandHistory: [],
       version: 1,
@@ -213,6 +219,11 @@ ${formattedTranscript}`;
             }))
           : buildAutoZooms(dur, opts.presetId);
 
+      const zoomEvents = clampZoomEvents(rawZooms, dur, {
+        minCooldownMs: bp.camera.minCooldownMs,
+        maxEventsPerMin: Math.max(4, bp.camera.zoomsPerMin + 1),
+      });
+
       return {
         clipId: `clip_${String(idx + 1).padStart(2, "0")}`,
         jobId: opts.jobId,
@@ -225,16 +236,16 @@ ${formattedTranscript}`;
         durationMs: dur,
         sourceVideoPath: opts.sourceVideoPath,
         segments: [{ id: "seg_1", sourceStartMs: snapped.startMs, sourceEndMs: snapped.endMs, reason: "hook" }],
-        zoomEvents: clampZoomEvents(rawZooms, dur, {
-          minCooldownMs: bp.camera.minCooldownMs,
-          maxEventsPerMin: Math.max(4, bp.camera.zoomsPerMin + 1),
-        }),
+        reframeTrack: [{ timelineMs: 0, cx: 0.5, cy: 0.36 }],
+        zoomEvents,
+        sfxEvents: planSfxEvents(zoomEvents, bp),
         captionWords: extractClipCaptionWords(
           opts.transcript.words,
           snapped.startMs,
           snapped.endMs,
           c.emphasisWords,
         ),
+        silenceTightened: false,
         progressBar: true,
         commandHistory: opts.prompt ? [opts.prompt] : [],
         version: 1,
@@ -312,6 +323,24 @@ function heuristicCommandPatch(command: string): EDLPatch {
   if (lower.includes("hide progress") || lower.includes("no progress")) patch.progressBar = false;
   if (lower.includes("show progress")) patch.progressBar = true;
 
+  if (lower.includes("split screen") || lower.includes("two speaker") || lower.includes("podcast split")) {
+    patch.reframeMode = "podcast-split";
+  } else if (lower.includes("center crop") || lower.includes("static crop")) {
+    patch.reframeMode = "center";
+  } else if (lower.includes("track face") || lower.includes("active speaker") || lower.includes("follow face")) {
+    patch.reframeMode = "active-speaker";
+  }
+
+  if (lower.includes("mute sfx") || lower.includes("no sfx") || lower.includes("remove sound effect")) {
+    patch.sfxEnabled = false;
+  } else if (lower.includes("add sfx") || lower.includes("enable sfx") || lower.includes("sound effect")) {
+    patch.sfxEnabled = true;
+  }
+
+  if (lower.includes("remove silence") || lower.includes("tighten") || lower.includes("cut pause") || lower.includes("jump cut")) {
+    patch.tightenSilence = true;
+  }
+
   return EDLPatchSchema.parse(patch);
 }
 
@@ -350,6 +379,9 @@ Only include fields the user asked to change. Schema:
     "mode": "remove_all"|"calmer"|"punchier"|"keep",
     "punchInScale": 1.0..1.35
   },
+  "reframeMode": "center"|"active-speaker"|"podcast-split",
+  "tightenSilence": boolean,
+  "sfxEnabled": boolean,
   "color": {
     "preset": "natural"|"crisp-contrast"|"warm-podcast"|"cool-studio"|"bw-punch",
     "brightness": 0.6..1.5,

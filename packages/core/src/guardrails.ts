@@ -6,6 +6,8 @@ import {
   type ZoomEvent,
   getPreset,
 } from "@lexic/schema";
+import { planSfxEvents } from "./sfx.js";
+import { tightenClipTiming } from "./silence.js";
 
 export function snapRangeToWords(
   startMs: number,
@@ -146,7 +148,35 @@ export function applyEDLPatch(
 
   if (patch.title) next.title = patch.title;
   if (patch.targetLanguage) next.language = patch.targetLanguage;
-  if (typeof patch.progressBar === "boolean") next.progressBar = patch.progressBar;
+  if (patch.progressBar !== undefined) next.progressBar = patch.progressBar;
+  if (patch.reframeMode) next.blueprint.camera.reframeMode = patch.reframeMode;
+
+  if (typeof patch.sfxEnabled === "boolean") {
+    next.blueprint.audio.enableSfx = patch.sfxEnabled;
+    next.sfxEvents = patch.sfxEnabled
+      ? planSfxEvents(next.zoomEvents, next.blueprint)
+      : [];
+  }
+
+  if (patch.tightenSilence && next.segments[0]) {
+    const tightened = tightenClipTiming({
+      sourceStartMs: next.segments[0].sourceStartMs,
+      sourceEndMs: next.segments[next.segments.length - 1]!.sourceEndMs,
+      words: next.captionWords,
+      maxGapMs: next.blueprint.pacing.maxSilenceGapMs,
+    });
+    next.segments = tightened.segments;
+    next.captionWords = tightened.captionWords;
+    next.durationMs = tightened.durationMs;
+    next.silenceTightened = true;
+    next.zoomEvents = clampZoomEvents(next.zoomEvents, next.durationMs, {
+      maxScale: 1.3,
+      minCooldownMs: next.blueprint.camera.minCooldownMs,
+    });
+    next.sfxEvents = next.blueprint.audio.enableSfx
+      ? planSfxEvents(next.zoomEvents, next.blueprint)
+      : [];
+  }
 
   if (patch.presetId) {
     const newPreset = getPreset(patch.presetId);

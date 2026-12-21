@@ -31,6 +31,7 @@ export const STARTER_PRESETS: Record<PresetId, StyleBlueprint> = {
       animation: "spring-pop",
     },
     camera: {
+      reframeMode: "active-speaker",
       zoomsPerMin: 5,
       punchInScale: 1.18,
       slowZoomScale: 1.09,
@@ -44,7 +45,7 @@ export const STARTER_PRESETS: Record<PresetId, StyleBlueprint> = {
       warmth: 0.02,
       vignette: 0.18,
     },
-    audio: { targetLufs: -14, normalize: true },
+    audio: { targetLufs: -14, normalize: true, enableSfx: true, sfxGainDb: -14 },
   }),
 
   "clean-studio": StyleBlueprintSchema.parse({
@@ -77,6 +78,7 @@ export const STARTER_PRESETS: Record<PresetId, StyleBlueprint> = {
       animation: "fade-rise",
     },
     camera: {
+      reframeMode: "active-speaker",
       zoomsPerMin: 2.5,
       punchInScale: 1.09,
       slowZoomScale: 1.06,
@@ -90,7 +92,7 @@ export const STARTER_PRESETS: Record<PresetId, StyleBlueprint> = {
       warmth: -0.04,
       vignette: 0.1,
     },
-    audio: { targetLufs: -14, normalize: true },
+    audio: { targetLufs: -14, normalize: true, enableSfx: false, sfxGainDb: -18 },
   }),
 
   "warm-podcast": StyleBlueprintSchema.parse({
@@ -123,6 +125,7 @@ export const STARTER_PRESETS: Record<PresetId, StyleBlueprint> = {
       animation: "highlight-slide",
     },
     camera: {
+      reframeMode: "active-speaker",
       zoomsPerMin: 3,
       punchInScale: 1.12,
       slowZoomScale: 1.07,
@@ -136,7 +139,7 @@ export const STARTER_PRESETS: Record<PresetId, StyleBlueprint> = {
       warmth: 0.12,
       vignette: 0.24,
     },
-    audio: { targetLufs: -14, normalize: true },
+    audio: { targetLufs: -14, normalize: true, enableSfx: true, sfxGainDb: -17 },
   }),
 };
 

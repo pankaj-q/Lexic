@@ -8,7 +8,7 @@ import {
   useVideoConfig,
 } from "remotion";
 import { CaptionsLayer } from "./CaptionsLayer.js";
-import { computeZoomScale } from "./utils.js";
+import { computeReframeCenter, computeZoomScale } from "./utils.js";
 
 export interface ShortClipProps {
   clip: ClipEDL;
@@ -29,6 +29,9 @@ export const ShortClip: React.FC<ShortClipProps> = ({
   const { color } = clip.blueprint;
 
   const zoomScale = computeZoomScale(clip.zoomEvents, currentMs, fps);
+  const reframe = computeReframeCenter(clip.reframeTrack, currentMs);
+  const reframeMode = clip.blueprint.camera.reframeMode;
+  const objPos = `${Math.round(reframe.cx * 100)}% ${Math.round(reframe.cy * 100)}%`;
   const progressPct = Math.min(100, Math.max(0, (frame / Math.max(1, durationInFrames - 1)) * 100));
 
   const filterCss = `brightness(${color.brightness}) contrast(${color.contrast}) saturate(${color.saturation})`;
@@ -46,21 +49,41 @@ export const ShortClip: React.FC<ShortClipProps> = ({
       <AbsoluteFill
         style={{
           transform: `scale(${zoomScale})`,
-          transformOrigin: "50% 42%",
+          transformOrigin: objPos,
           filter: filterCss,
         }}
       >
         {videoSrc ? (
-          <VideoTag
-            src={videoSrc}
-            startFrom={startFromFrame}
-            style={{
-              width: "100%",
-              height: "100%",
-              objectFit: "cover",
-              objectPosition: "50% 35%",
-            }}
-          />
+          reframeMode === "podcast-split" ? (
+            <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%" }}>
+              <div style={{ flex: 1, overflow: "hidden", borderBottom: "4px solid rgba(255,255,255,0.22)" }}>
+                <VideoTag
+                  src={videoSrc}
+                  startFrom={startFromFrame}
+                  style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "28% 35%" }}
+                />
+              </div>
+              <div style={{ flex: 1, overflow: "hidden" }}>
+                <VideoTag
+                  src={videoSrc}
+                  startFrom={startFromFrame}
+                  muted
+                  style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "72% 35%" }}
+                />
+              </div>
+            </div>
+          ) : (
+            <VideoTag
+              src={videoSrc}
+              startFrom={startFromFrame}
+              style={{
+                width: "100%",
+                height: "100%",
+                objectFit: "cover",
+                objectPosition: objPos,
+              }}
+            />
+          )
         ) : (
           <AbsoluteFill
             style={{

@@ -11,6 +11,9 @@ import {
   snapRangeToWords,
 } from "./guardrails.js";
 import { Lexic } from "./pipeline.js";
+import { smoothReframeTrack } from "./reframe.js";
+import { planSfxEvents } from "./sfx.js";
+import { tightenClipTiming } from "./silence.js";
 
 describe("@lexic/core guardrails", () => {
   it("snaps cut ranges to word boundaries with safe padding", () => {
@@ -60,8 +63,11 @@ describe("@lexic/core guardrails", () => {
       durationMs: 30000,
       sourceVideoPath: "/tmp/a.mp4",
       segments: [{ id: "s1", sourceStartMs: 5000, sourceEndMs: 35000, reason: "hook" }],
+      reframeTrack: [],
       zoomEvents: [{ id: "z1", startMs: 1000, endMs: 3500, scale: 1.18, easing: "spring" as const, reason: "hook" }],
+      sfxEvents: [],
       captionWords: [{ text: "Test", startMs: 100, endMs: 400, emphasis: false }],
+      silenceTightened: false,
       progressBar: true,
       commandHistory: [],
       version: 1,
@@ -130,8 +136,11 @@ describe("@lexic/core store & command undo", () => {
             durationMs: 30000,
             sourceVideoPath: "/tmp/sample.mp4",
             segments: [{ id: "s1", sourceStartMs: 0, sourceEndMs: 30000, reason: "hook" }],
+            reframeTrack: [],
             zoomEvents: [{ id: "z1", startMs: 1000, endMs: 3500, scale: 1.12, easing: "spring", reason: "hook" }],
+            sfxEvents: [],
             captionWords: [{ text: "Dekho", startMs: 0, endMs: 300, emphasis: false }],
+            silenceTightened: false,
             progressBar: true,
             commandHistory: [],
             version: 1,
@@ -149,5 +158,56 @@ describe("@lexic/core store & command undo", () => {
     } finally {
       await fs.rm(tmpDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("@lexic/core phase 2 features", () => {
+  it("tightens long silences and drops isolated filler words", () => {
+    const result = tightenClipTiming({
+      sourceStartMs: 10000,
+      sourceEndMs: 18000,
+      words: [
+        { text: "Start", startMs: 200, endMs: 600, emphasis: false },
+        { text: "um", startMs: 700, endMs: 900, emphasis: false },
+        { text: "here", startMs: 950, endMs: 1300, emphasis: false },
+        { text: "payoff", startMs: 4200, endMs: 4700, emphasis: true },
+        { text: "line", startMs: 4800, endMs: 5200, emphasis: false },
+      ],
+      maxGapMs: 500,
+    });
+    assert.equal(result.segments.length, 2);
+    assert.ok(result.removedMs > 2000);
+    assert.equal(result.captionWords.some((w) => w.text === "um"), false);
+  });
+
+  it("smooths noisy reframe jitter with deadzone hysteresis", () => {
+    const smoothed = smoothReframeTrack(
+      [
+        { timelineMs: 0, cx: 0.5, cy: 0.35 },
+        { timelineMs: 250, cx: 0.51, cy: 0.36 },
+        { timelineMs: 500, cx: 0.52, cy: 0.35 },
+        { timelineMs: 1000, cx: 0.72, cy: 0.34 },
+      ],
+      0.5,
+      0.08,
+    );
+    assert.equal(smoothed.length, 2);
+    assert.ok(smoothed[1]!.cx > 0.55 && smoothed[1]!.cx < 0.72);
+  });
+
+  it("plans subtle SFX events matching blueprint toggle", () => {
+    const bp = getPreset("bold-viral");
+    const sfx = planSfxEvents(
+      [
+        { id: "z1", startMs: 1200, endMs: 3800, scale: 1.18, easing: "spring", reason: "hook" },
+        { id: "z2", startMs: 9000, endMs: 12000, scale: 1.1, easing: "ease-in-out", reason: "push" },
+      ],
+      bp,
+    );
+    assert.equal(sfx.length, 2);
+    assert.equal(sfx[0]?.type, "whoosh");
+
+    bp.audio.enableSfx = false;
+    assert.equal(planSfxEvents([], bp).length, 0);
   });
 });

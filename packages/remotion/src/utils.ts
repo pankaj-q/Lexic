@@ -1,5 +1,36 @@
-import type { CaptionWord, ZoomEvent } from "@lexic/schema";
+import type { CaptionWord, ReframeKeyframe, ZoomEvent } from "@lexic/schema";
 import { Easing, interpolate, spring } from "remotion";
+
+export function computeReframeCenter(
+  track: ReframeKeyframe[] | undefined,
+  currentMs: number,
+): { cx: number; cy: number } {
+  if (!track || track.length === 0) return { cx: 0.5, cy: 0.35 };
+  if (track.length === 1) return { cx: track[0]!.cx, cy: track[0]!.cy };
+
+  const sorted = [...track].sort((a, b) => a.timelineMs - b.timelineMs);
+  if (currentMs <= sorted[0]!.timelineMs) {
+    return { cx: sorted[0]!.cx, cy: sorted[0]!.cy };
+  }
+  const last = sorted[sorted.length - 1]!;
+  if (currentMs >= last.timelineMs) {
+    return { cx: last.cx, cy: last.cy };
+  }
+
+  for (let i = 0; i < sorted.length - 1; i++) {
+    const a = sorted[i]!;
+    const b = sorted[i + 1]!;
+    if (currentMs >= a.timelineMs && currentMs <= b.timelineMs) {
+      const span = Math.max(1, b.timelineMs - a.timelineMs);
+      const t = (currentMs - a.timelineMs) / span;
+      return {
+        cx: a.cx + (b.cx - a.cx) * t,
+        cy: a.cy + (b.cy - a.cy) * t,
+      };
+    }
+  }
+  return { cx: 0.5, cy: 0.35 };
+}
 
 export interface CaptionChunk {
   words: CaptionWord[];

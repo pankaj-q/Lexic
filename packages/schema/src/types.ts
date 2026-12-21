@@ -29,6 +29,31 @@ export const ColorPresetSchema = z.enum([
 ]);
 export type ColorPreset = z.infer<typeof ColorPresetSchema>;
 
+export const ReframeModeSchema = z.enum([
+  "center",
+  "active-speaker",
+  "podcast-split",
+]);
+export type ReframeMode = z.infer<typeof ReframeModeSchema>;
+
+export const SfxTypeSchema = z.enum(["whoosh", "pop", "chime"]);
+export type SfxType = z.infer<typeof SfxTypeSchema>;
+
+export const ReframeKeyframeSchema = z.object({
+  timelineMs: z.number().min(0),
+  cx: z.number().min(0.1).max(0.9),
+  cy: z.number().min(0.1).max(0.9),
+});
+export type ReframeKeyframe = z.infer<typeof ReframeKeyframeSchema>;
+
+export const SfxEventSchema = z.object({
+  id: z.string().min(1),
+  type: SfxTypeSchema,
+  atMs: z.number().min(0),
+  gainDb: z.number().min(-36).max(0).default(-14),
+});
+export type SfxEvent = z.infer<typeof SfxEventSchema>;
+
 export const StyleBlueprintSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -73,6 +98,7 @@ export const StyleBlueprintSchema = z.object({
     animation: CaptionAnimationSchema.default("spring-pop"),
   }),
   camera: z.object({
+    reframeMode: ReframeModeSchema.default("active-speaker"),
     zoomsPerMin: z.number().min(0).max(12).default(4),
     punchInScale: z.number().min(1.0).max(1.35).default(1.16),
     slowZoomScale: z.number().min(1.0).max(1.25).default(1.08),
@@ -89,6 +115,8 @@ export const StyleBlueprintSchema = z.object({
   audio: z.object({
     targetLufs: z.number().min(-24).max(-9).default(-14),
     normalize: z.boolean().default(true),
+    enableSfx: z.boolean().default(true),
+    sfxGainDb: z.number().min(-30).max(-4).default(-14),
   }),
 });
 export type StyleBlueprint = z.infer<typeof StyleBlueprintSchema>;
@@ -152,8 +180,11 @@ export const ClipEDLSchema = z.object({
   renderedVideoPath: z.string().optional(),
   renderedVideoUrl: z.string().optional(),
   segments: z.array(ClipSegmentSchema).min(1),
+  reframeTrack: z.array(ReframeKeyframeSchema).default([]),
   zoomEvents: z.array(ZoomEventSchema).default([]),
+  sfxEvents: z.array(SfxEventSchema).default([]),
   captionWords: z.array(CaptionWordSchema).default([]),
+  silenceTightened: z.boolean().default(false),
   progressBar: z.boolean().default(true),
   lastCommand: z.string().optional(),
   commandHistory: z.array(z.string()).default([]),
@@ -205,6 +236,9 @@ export const EDLPatchSchema = z.object({
       punchInScale: z.number().min(1.0).max(1.35).optional(),
     })
     .optional(),
+  reframeMode: ReframeModeSchema.optional(),
+  tightenSilence: z.boolean().optional(),
+  sfxEnabled: z.boolean().optional(),
   color: z
     .object({
       preset: ColorPresetSchema.optional(),

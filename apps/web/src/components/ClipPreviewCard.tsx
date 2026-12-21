@@ -13,6 +13,7 @@ import {
   Send,
   Trash2,
 } from "lucide-react";
+import { VoiceCommandButton } from "./VoiceCommandButton";
 
 interface ClipPreviewCardProps {
   jobId: string;
@@ -195,6 +196,15 @@ export function ClipPreviewCard({
         <span className="clay-pill px-3 py-1">
           {clip.zoomEvents.length} zoom{clip.zoomEvents.length === 1 ? "" : "s"}
         </span>
+        <span className="clay-pill px-3 py-1 capitalize">
+          {clip.blueprint.camera.reframeMode.replace("-", " ")}
+        </span>
+        {clip.blueprint.audio.enableSfx && (
+          <span className="clay-pill px-3 py-1">SFX</span>
+        )}
+        {clip.silenceTightened && (
+          <span className="clay-pill px-3 py-1 text-emerald-700">Tightened</span>
+        )}
       </div>
 
       <form onSubmit={sendCommand} className="flex items-center gap-2">
@@ -202,8 +212,16 @@ export function ClipPreviewCard({
           type="text"
           value={command}
           onChange={(e) => setCommand(e.target.value)}
-          placeholder="Tell Lexic what to change… (e.g. yellow captions, less zoom)"
+          placeholder="Type or speak a change… (split screen, remove silence, mute sfx)"
           className="clay-inset min-w-0 flex-1 border-0 bg-transparent px-4 py-2.5 text-xs font-medium text-clay-ink placeholder:text-clay-muted/75 focus:outline-none focus:ring-2 focus:ring-clay-accent/50"
+        />
+        <VoiceCommandButton
+          compact
+          disabled={busy !== null}
+          onTranscript={(text) =>
+            setCommand((prev) => (prev ? `${prev} ${text}` : text))
+          }
+          onError={(msg) => setFeedback(msg)}
         />
         <button
           type="submit"

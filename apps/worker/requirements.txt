@@ -1,4 +1,7 @@
 fastapi>=0.115.0
 uvicorn>=0.34.0
 pydantic>=2.10.0
+python-multipart>=0.0.12
 mlx-whisper>=0.4.2; sys_platform == "darwin" and platform_machine == "arm64"
+opencv-python-headless>=4.10.0
+mediapipe>=0.10.18

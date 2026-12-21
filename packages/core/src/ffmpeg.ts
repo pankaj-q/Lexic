@@ -196,6 +196,90 @@ export async function createClipSlice(opts: {
   return opts.outPath;
 }
 
+export async function concatClipSegments(opts: {
+  segmentPaths: string[];
+  outPath: string;
+}): Promise<string> {
+  if (opts.segmentPaths.length === 1) {
+    await fs.copyFile(opts.segmentPaths[0]!, opts.outPath);
+    return opts.outPath;
+  }
+  await fs.mkdir(path.dirname(opts.outPath), { recursive: true });
+  const listPath = `${opts.outPath}.concat.txt`;
+  const lines = opts.segmentPaths
+    .map((p) => `file '${p.replace(/'/g, "'\\''")}'`)
+    .join("\n");
+  await fs.writeFile(listPath, lines, "utf8");
+  try {
+    await runProcess("ffmpeg", [
+      "-y",
+      "-f",
+      "concat",
+      "-safe",
+      "0",
+      "-i",
+      listPath,
+      "-c",
+      "copy",
+      "-movflags",
+      "+faststart",
+      opts.outPath,
+    ]);
+  } finally {
+    await fs.rm(listPath, { force: true }).catch(() => undefined);
+  }
+  return opts.outPath;
+}
+
+export async function mixSfxIntoVideo(opts: {
+  videoPath: string;
+  outPath: string;
+  sfx: Array<{ filePath: string; atMs: number; gainDb: number }>;
+}): Promise<string> {
+  if (opts.sfx.length === 0) {
+    return opts.videoPath;
+  }
+  await fs.mkdir(path.dirname(opts.outPath), { recursive: true });
+
+  const args: string[] = ["-y", "-i", opts.videoPath];
+  const filterParts: string[] = [];
+  const mixInputs: string[] = ["[0:a]"];
+
+  opts.sfx.forEach((ev, idx) => {
+    const inputIdx = idx + 1;
+    args.push("-i", ev.filePath);
+    const delayMs = Math.max(0, Math.round(ev.atMs));
+    const tag = `[s${inputIdx}]`;
+    filterParts.push(
+      `[${inputIdx}:a]volume=${ev.gainDb}dB,adelay=${delayMs}|${delayMs}${tag}`,
+    );
+    mixInputs.push(tag);
+  });
+
+  const filterComplex = `${filterParts.join(";")};${mixInputs.join("")}amix=inputs=${mixInputs.length}:duration=first:dropout_transition=0:normalize=0[aout]`;
+
+  args.push(
+    "-filter_complex",
+    filterComplex,
+    "-map",
+    "0:v",
+    "-map",
+    "[aout]",
+    "-c:v",
+    "copy",
+    "-c:a",
+    "aac",
+    "-b:a",
+    "160k",
+    "-movflags",
+    "+faststart",
+    opts.outPath,
+  );
+
+  await runProcess("ffmpeg", args);
+  return opts.outPath;
+}
+
 export async function renderSimpleFfmpegFallback(opts: {
   clipPath: string;
   outPath: string;

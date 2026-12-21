@@ -19,14 +19,17 @@ const DEFAULT_PROPS: ShortClipProps = {
     durationMs: 15000,
     sourceVideoPath: "",
     segments: [{ id: "seg_1", sourceStartMs: 0, sourceEndMs: 15000, reason: "hook" }],
+    reframeTrack: [{ timelineMs: 0, cx: 0.5, cy: 0.35 }],
     zoomEvents: [
       { id: "z1", startMs: 1500, endMs: 4500, scale: 1.16, easing: "spring", reason: "hook" },
     ],
+    sfxEvents: [],
     captionWords: [
       { text: "Drop", startMs: 0, endMs: 350, emphasis: false },
       { text: "a", startMs: 360, endMs: 480, emphasis: false },
       { text: "podcast.", startMs: 490, endMs: 1100, emphasis: true },
     ],
+    silenceTightened: false,
     progressBar: true,
     commandHistory: [],
     version: 1,
