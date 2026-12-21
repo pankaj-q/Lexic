@@ -15,7 +15,7 @@ const devanagari = Noto_Sans_Devanagari({
 });
 
 export const metadata: Metadata = {
-  title: "Lexic — Command-Driven AI Short Video Editor",
+  title: "Lexic",
   description:
     "Drop a podcast, interview, or talking-head video. Give one command. Get viral 9:16 shorts with Hindi, English & Hinglish captions.",
 };
