@@ -5,6 +5,7 @@ import {
   EDLPatchSchema,
   type LanguageMode,
   type PresetId,
+  type StyleBlueprint,
   type TranscriptResult,
   type ZoomEvent,
   getPreset,
@@ -69,17 +70,16 @@ function formatTranscriptForPrompt(transcript: TranscriptResult): string {
   return lines.join("\n").slice(0, 32000);
 }
 
-function buildAutoZooms(durationMs: number, presetId: PresetId): ZoomEvent[] {
-  const preset = getPreset(presetId);
+function buildAutoZooms(durationMs: number, blueprint: StyleBlueprint): ZoomEvent[] {
   const events: ZoomEvent[] = [];
-  const stepMs = Math.max(6500, Math.round(60000 / Math.max(1, preset.camera.zoomsPerMin)));
+  const stepMs = Math.max(6500, Math.round(60000 / Math.max(1, blueprint.camera.zoomsPerMin)));
   let idx = 1;
   for (let t = 1400; t + 2800 < durationMs; t += stepMs) {
     events.push({
       id: `z_${idx}`,
       startMs: t,
       endMs: Math.min(durationMs - 500, t + 3200),
-      scale: idx % 2 === 1 ? preset.camera.punchInScale : preset.camera.slowZoomScale,
+      scale: idx % 2 === 1 ? blueprint.camera.punchInScale : blueprint.camera.slowZoomScale,
       easing: idx % 2 === 1 ? "spring" : "ease-in-out",
       reason: idx === 1 ? "hook_emphasis" : "retention_push",
     });
@@ -94,6 +94,7 @@ function buildHeuristicClips(opts: {
   sourceDurationMs: number;
   transcript: TranscriptResult;
   presetId: PresetId;
+  blueprint?: StyleBlueprint;
   language: LanguageMode;
   clipCountTarget: number;
 }): ClipEDL[] {
@@ -106,11 +107,11 @@ function buildHeuristicClips(opts: {
     const rawStart = Math.round((totalMs - targetLenMs) * (count === 1 ? 0 : i / Math.max(1, count - 1)));
     const snapped = snapRangeToWords(rawStart, rawStart + targetLenMs, opts.transcript.words, totalMs);
     const dur = Math.max(1000, snapped.endMs - snapped.startMs);
-    const blueprint = getPreset(opts.presetId);
+    const blueprint = opts.blueprint ? structuredClone(opts.blueprint) : getPreset(opts.presetId);
     const captionWords = extractClipCaptionWords(opts.transcript.words, snapped.startMs, snapped.endMs);
     const firstFew = captionWords.slice(0, 6).map((w) => w.text).join(" ");
 
-    const zoomEvents = clampZoomEvents(buildAutoZooms(dur, opts.presetId), dur, {
+    const zoomEvents = clampZoomEvents(buildAutoZooms(dur, blueprint), dur, {
       minCooldownMs: blueprint.camera.minCooldownMs,
     });
 
@@ -149,6 +150,7 @@ export async function selectClipsAndDirect(opts: {
   transcript: TranscriptResult;
   prompt: string;
   presetId: PresetId;
+  blueprint?: StyleBlueprint;
   language: LanguageMode;
   clipCountTarget: number;
   llm: LLMClient | null;
@@ -157,7 +159,7 @@ export async function selectClipsAndDirect(opts: {
     return buildHeuristicClips(opts);
   }
 
-  const blueprint = getPreset(opts.presetId);
+  const blueprint = opts.blueprint ? structuredClone(opts.blueprint) : getPreset(opts.presetId);
   const formattedTranscript = formatTranscriptForPrompt(opts.transcript);
 
   const system = `You are Lexic's AI Short-Video Director specialized ONLY in talking-head, podcast, interview, and tutorial videos.
@@ -206,7 +208,7 @@ ${formattedTranscript}`;
         blueprint.pacing.cutPaddingAfterMs,
       );
       const dur = Math.max(1000, snapped.endMs - snapped.startMs);
-      const bp = getPreset(opts.presetId);
+      const bp = opts.blueprint ? structuredClone(opts.blueprint) : getPreset(opts.presetId);
       const rawZooms: ZoomEvent[] =
         c.zoomCuesMs.length > 0
           ? c.zoomCuesMs.map((z, zi) => ({
@@ -217,7 +219,7 @@ ${formattedTranscript}`;
               easing: z.easing ?? "spring",
               reason: z.reason ?? "emphasis",
             }))
-          : buildAutoZooms(dur, opts.presetId);
+          : buildAutoZooms(dur, bp);
 
       const zoomEvents = clampZoomEvents(rawZooms, dur, {
         minCooldownMs: bp.camera.minCooldownMs,

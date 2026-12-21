@@ -1,16 +1,23 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { PRESET_LIST, type LanguageMode, type PresetId } from "@lexic/schema";
+import {
+  PRESET_LIST,
+  type LanguageMode,
+  type PresetId,
+  type StyleBlueprint,
+} from "@lexic/schema";
 import {
   Check,
+  Clapperboard,
   Copy,
   Film,
   Sparkles,
   Terminal,
   UploadCloud,
   Wand2,
+  X,
 } from "lucide-react";
 import { VoiceCommandButton } from "./VoiceCommandButton";
 
@@ -23,8 +30,12 @@ const SAMPLE_COMMANDS = [
 export function ClayUploadStudio() {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
+  const refInputRef = useRef<HTMLInputElement>(null);
 
   const [file, setFile] = useState<File | null>(null);
+  const [refFile, setRefFile] = useState<File | null>(null);
+  const [savedStyles, setSavedStyles] = useState<StyleBlueprint[]>([]);
+  const [customStyleId, setCustomStyleId] = useState<string>("");
   const [dragging, setDragging] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [presetId, setPresetId] = useState<PresetId>("bold-viral");
@@ -33,6 +44,15 @@ export function ClayUploadStudio() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedNpm, setCopiedNpm] = useState(false);
+
+  useEffect(() => {
+    void fetch("/api/styles")
+      .then((r) => r.json())
+      .then((d: { styles?: StyleBlueprint[] }) => {
+        if (Array.isArray(d.styles)) setSavedStyles(d.styles);
+      })
+      .catch(() => undefined);
+  }, []);
 
   const handleFile = useCallback((f: File | undefined) => {
     if (!f) return;
@@ -56,6 +76,8 @@ export function ClayUploadStudio() {
     try {
       const form = new FormData();
       form.append("video", file);
+      if (refFile) form.append("referenceVideo", refFile);
+      if (!refFile && customStyleId) form.append("customStyleId", customStyleId);
       form.append("prompt", prompt);
       form.append("presetId", presetId);
       form.append("language", language);
@@ -176,15 +198,61 @@ export function ClayUploadStudio() {
         </div>
 
         <div className="space-y-3">
-          <p className="text-sm font-bold text-clay-ink">Choose a starter style</p>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-bold text-clay-ink">
+              Choose a style — or match a reference video
+            </p>
+            <div className="flex items-center gap-2">
+              <input
+                ref={refInputRef}
+                type="file"
+                accept="video/*,.mp4,.mov,.mkv,.webm"
+                className="hidden"
+                onChange={(e) => {
+                  const chosen = e.target.files?.[0];
+                  if (chosen) {
+                    setRefFile(chosen);
+                    setCustomStyleId("");
+                  }
+                }}
+              />
+              {refFile ? (
+                <span className="clay-preset-active inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-bold text-clay-accentDark">
+                  <Clapperboard className="h-3.5 w-3.5" />
+                  <span className="max-w-[160px] truncate">{refFile.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => setRefFile(null)}
+                    aria-label="Remove reference video"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => refInputRef.current?.click()}
+                  className="clay-pill inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-clay-accent"
+                >
+                  <Clapperboard className="h-3.5 w-3.5" />
+                  Add Reference Video
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className={`grid gap-3 sm:grid-cols-3 ${refFile ? "opacity-55" : ""}`}>
             {PRESET_LIST.map((preset) => {
-              const active = preset.id === presetId;
+              const active = !refFile && !customStyleId && preset.id === presetId;
               return (
                 <button
                   key={preset.id}
                   type="button"
-                  onClick={() => setPresetId(preset.id as PresetId)}
+                  onClick={() => {
+                    setRefFile(null);
+                    setCustomStyleId("");
+                    setPresetId(preset.id as PresetId);
+                  }}
                   className={`rounded-[22px] p-4 text-left transition-all ${
                     active ? "clay-preset-active" : "clay-card hover:-translate-y-0.5"
                   }`}
@@ -205,6 +273,38 @@ export function ClayUploadStudio() {
               );
             })}
           </div>
+
+          {savedStyles.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <span className="text-[11px] font-bold text-clay-muted">
+                Saved reference styles:
+              </span>
+              {savedStyles.map((style) => {
+                const active = !refFile && customStyleId === style.id;
+                return (
+                  <button
+                    key={style.id}
+                    type="button"
+                    onClick={() => {
+                      setRefFile(null);
+                      setCustomStyleId(style.id);
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold transition-all ${
+                      active
+                        ? "clay-preset-active rounded-full text-clay-accentDark"
+                        : "clay-pill text-clay-muted hover:text-clay-ink"
+                    }`}
+                  >
+                    <span
+                      className="h-2.5 w-2.5 rounded-full"
+                      style={{ backgroundColor: style.captions.colors.active }}
+                    />
+                    {style.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-4 pt-1">

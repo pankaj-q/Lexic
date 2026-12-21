@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import type { ClipEDL, JobRecord, TranscriptResult } from "@lexic/schema";
+import type { ClipEDL, JobRecord, StyleBlueprint, TranscriptResult } from "@lexic/schema";
 
 export class LexicStore {
   constructor(readonly dataDir: string) {}
@@ -19,6 +19,47 @@ export class LexicStore {
 
   historyPath(jobId: string, clipId: string): string {
     return path.join(this.jobDir(jobId), "history", `${clipId}.json`);
+  }
+
+  stylesDir(): string {
+    return path.join(this.dataDir, "styles");
+  }
+
+  styleJsonPath(styleId: string): string {
+    return path.join(this.stylesDir(), `${styleId}.json`);
+  }
+
+  async saveStyle(style: StyleBlueprint): Promise<StyleBlueprint> {
+    await this.writeJsonAtomic(this.styleJsonPath(style.id), style);
+    return style;
+  }
+
+  async getStyle(styleId: string): Promise<StyleBlueprint | null> {
+    try {
+      const text = await fs.readFile(this.styleJsonPath(styleId), "utf8");
+      return JSON.parse(text) as StyleBlueprint;
+    } catch {
+      return null;
+    }
+  }
+
+  async listStyles(): Promise<StyleBlueprint[]> {
+    try {
+      const entries = await fs.readdir(this.stylesDir());
+      const out: StyleBlueprint[] = [];
+      for (const f of entries) {
+        if (!f.endsWith(".json")) continue;
+        const raw = await fs.readFile(path.join(this.stylesDir(), f), "utf8");
+        out.push(JSON.parse(raw) as StyleBlueprint);
+      }
+      return out.sort((a, b) => a.name.localeCompare(b.name));
+    } catch {
+      return [];
+    }
+  }
+
+  async deleteStyle(styleId: string): Promise<void> {
+    await fs.rm(this.styleJsonPath(styleId), { force: true });
   }
 
   private async writeJsonAtomic(filePath: string, data: unknown): Promise<void> {

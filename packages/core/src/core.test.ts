@@ -12,6 +12,7 @@ import {
 } from "./guardrails.js";
 import { Lexic } from "./pipeline.js";
 import { smoothReframeTrack } from "./reframe.js";
+import { buildBlueprintFromSignals } from "./reference.js";
 import { planSfxEvents } from "./sfx.js";
 import { tightenClipTiming } from "./silence.js";
 
@@ -209,5 +210,61 @@ describe("@lexic/core phase 2 features", () => {
 
     bp.audio.enableSfx = false;
     assert.equal(planSfxEvents([], bp).length, 0);
+  });
+});
+
+describe("@lexic/core phase 3 reference style cloning", () => {
+  it("converts high-energy warm reference signals into a valid StyleBlueprint", () => {
+    const bp = buildBlueprintFromSignals({
+      refPath: "/tmp/ref_viral.mp4",
+      signals: {
+        durationMs: 32000,
+        width: 1080,
+        height: 1920,
+        fps: 30,
+        cutsPerMin: 20,
+        avgBrightness: 0.56,
+        avgSaturation: 0.65,
+        avgContrast: 0.72,
+        warmth: 0.12,
+        motionEnergy: 0.7,
+      },
+    });
+    assert.equal(bp.source.type, "reference_video");
+    assert.ok(bp.camera.zoomsPerMin >= 4);
+    assert.equal(bp.color.preset, "warm-podcast");
+    assert.equal(bp.audio.enableSfx, true);
+  });
+
+  it("persists and lists saved custom styles in LexicStore", async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "lexic-styles-"));
+    try {
+      const lexic = new Lexic({ dataDir: tmpDir, llm: { provider: "mock" } });
+      const style = buildBlueprintFromSignals({
+        refPath: "/tmp/ref_clean.mp4",
+        name: "My Podcast Vibe",
+        signals: {
+          durationMs: 40000,
+          width: 1080,
+          height: 1920,
+          fps: 30,
+          cutsPerMin: 6,
+          avgBrightness: 0.5,
+          avgSaturation: 0.35,
+          avgContrast: 0.42,
+          warmth: -0.06,
+          motionEnergy: 0.25,
+        },
+      });
+      await lexic.store.saveStyle(style);
+      const list = await lexic.store.listStyles();
+      assert.equal(list.length, 1);
+      assert.equal(list[0]?.name, "My Podcast Vibe");
+      assert.equal(list[0]?.color.preset, "cool-studio");
+      await lexic.store.deleteStyle(style.id);
+      assert.equal((await lexic.store.listStyles()).length, 0);
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
   });
 });

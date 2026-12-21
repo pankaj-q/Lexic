@@ -21,12 +21,17 @@ class ReframeRequest(BaseModel):
     sample_interval_ms: int = 500
 
 
+class StyleAnalyzeRequest(BaseModel):
+    video_path: str
+    max_seconds: int = 45
+
+
 @app.get("/health")
 def health():
     return {
         "status": "ok",
-        "phase": 2,
-        "capabilities": ["mlx-whisper", "transcribe-audio", "reframe"],
+        "phase": 3,
+        "capabilities": ["mlx-whisper", "transcribe-audio", "reframe", "analyze-style"],
     }
 
 
@@ -193,4 +198,78 @@ def reframe(req: ReframeRequest):
         "keyframes": keyframes,
         "speaker_count_estimate": max_faces_seen,
         "detector": "mediapipe" if mp_detector is not None else "opencv-haar",
+    }
+
+
+@app.post("/analyze-style")
+def analyze_style(req: StyleAnalyzeRequest):
+    path = Path(req.video_path)
+    if not path.exists():
+        raise HTTPException(status_code=404, detail=f"Reference video not found: {req.video_path}")
+
+    try:
+        import cv2  # type: ignore
+        import numpy as np  # type: ignore
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=501,
+            detail="opencv-python-headless is not installed. Run: pip install -r requirements.txt",
+        ) from exc
+
+    cap = cv2.VideoCapture(str(path))
+    if not cap.isOpened():
+        raise HTTPException(status_code=400, detail="Could not open reference video.")
+
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    max_frames = int(min(max(30, req.max_seconds * fps), cap.get(cv2.CAP_PROP_FRAME_COUNT) or 900))
+    step = max(1, int(fps // 3))
+
+    prev_gray = None
+    cut_count = 0
+    diffs = []
+    brightness_vals = []
+    saturation_vals = []
+    contrast_vals = []
+    warmth_vals = []
+
+    try:
+        for idx in range(0, max_frames, step):
+            cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
+            ok, frame = cap.read()
+            if not ok or frame is None:
+                break
+
+            small = cv2.resize(frame, (320, 180))
+            hsv = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)
+            gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+
+            brightness_vals.append(float(np.mean(hsv[:, :, 2])) / 255.0)
+            saturation_vals.append(float(np.mean(hsv[:, :, 1])) / 255.0)
+            contrast_vals.append(min(1.0, float(np.std(gray)) / 90.0))
+
+            # Warmth heuristic: mean Red - Blue normalized
+            b_mean = float(np.mean(small[:, :, 0]))
+            r_mean = float(np.mean(small[:, :, 2]))
+            warmth_vals.append(max(-0.22, min(0.22, (r_mean - b_mean) / 220.0)))
+
+            if prev_gray is not None:
+                diff = float(np.mean(cv2.absdiff(gray, prev_gray))) / 255.0
+                diffs.append(diff)
+                if diff > 0.22:
+                    cut_count += 1
+            prev_gray = gray
+    finally:
+        cap.release()
+
+    sampled_sec = max(1.0, (len(brightness_vals) * step) / max(1.0, fps))
+    cuts_per_min = max(0.0, min(60.0, (cut_count / sampled_sec) * 60.0))
+    motion_energy = max(0.1, min(0.98, float(np.mean(diffs)) * 6.0 if diffs else 0.3))
+
+    return {
+        "cuts_per_min": round(cuts_per_min, 1),
+        "avg_brightness": round(float(np.mean(brightness_vals)) if brightness_vals else 0.5, 3),
+        "avg_saturation": round(float(np.mean(saturation_vals)) if saturation_vals else 0.35, 3),
+        "avg_contrast": round(float(np.mean(contrast_vals)) if contrast_vals else 0.5, 3),
+        "warmth": round(float(np.mean(warmth_vals)) if warmth_vals else 0.0, 3),
+        "motion_energy": round(motion_energy, 3),
     }

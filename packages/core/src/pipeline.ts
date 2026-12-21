@@ -8,6 +8,7 @@ import type {
   JobRecord,
   LanguageMode,
   PresetId,
+  StyleBlueprint,
 } from "@lexic/schema";
 import { loadConfigFromEnv, type LexicConfig } from "./config.js";
 import {
@@ -19,6 +20,7 @@ import { probeVideo } from "./ffmpeg.js";
 import { applyEDLPatch } from "./guardrails.js";
 import { transcribeAudioBuffer, transcribeVideo } from "./providers/asr.js";
 import { createLLMClient } from "./providers/llm.js";
+import { extractReferenceStyle } from "./reference.js";
 import { analyzeReframeTrack } from "./reframe.js";
 import { renderClipToMp4, type RenderClipResult } from "./renderer.js";
 import { LexicStore } from "./store.js";
@@ -26,6 +28,9 @@ import { LexicStore } from "./store.js";
 export interface ProcessVideoInput {
   videoPath: string;
   sourceFileName?: string;
+  referenceVideoPath?: string;
+  referenceFileName?: string;
+  customBlueprint?: StyleBlueprint;
   prompt?: string;
   presetId?: PresetId;
   language?: LanguageMode;
@@ -70,6 +75,9 @@ export class Lexic {
       sourceDurationMs: 0,
       prompt: input.prompt ?? "",
       presetId: input.presetId ?? "bold-viral",
+      styleId: input.customBlueprint?.id,
+      styleName: input.customBlueprint?.name,
+      referenceFileName: input.referenceFileName,
       language: input.language ?? "auto",
       clipCountTarget: input.clipCountTarget ?? 3,
       llmProvider: llm?.name ?? "heuristic-offline",
@@ -87,6 +95,35 @@ export class Lexic {
       const meta = await probeVideo(job.sourceVideoPath);
       if (!meta.hasAudio && this.config.asr.provider !== "mock") {
         throw new Error("Input video has no audio track for talking-head transcription.");
+      }
+
+      let activeBlueprint = input.customBlueprint;
+      if (!activeBlueprint && input.referenceVideoPath) {
+        job = await this.updateJob(
+          job,
+          {
+            stage: "ingesting",
+            progress: 26,
+            message: "Analyzing reference video style (pacing, zoom & color)…",
+          },
+          input.onProgress,
+        );
+        const extracted = await extractReferenceStyle({
+          referenceVideoPath: input.referenceVideoPath,
+          workerUrl: this.config.asr.mlxWorkerUrl,
+          llm,
+        });
+        activeBlueprint = await this.store.saveStyle(extracted.blueprint);
+        job = await this.updateJob(
+          job,
+          {
+            styleId: activeBlueprint.id,
+            styleName: activeBlueprint.name,
+            referenceFileName:
+              input.referenceFileName ?? path.basename(input.referenceVideoPath),
+          },
+          input.onProgress,
+        );
       }
 
       job = await this.updateJob(
@@ -125,6 +162,7 @@ export class Lexic {
         transcript,
         prompt: job.prompt,
         presetId: job.presetId,
+        blueprint: activeBlueprint,
         language: job.language,
         clipCountTarget: job.clipCountTarget,
         llm,
@@ -326,5 +364,20 @@ export class Lexic {
       ...opts,
       config: this.config,
     });
+  }
+
+  async extractAndSaveReferenceStyle(opts: {
+    referenceVideoPath: string;
+    name?: string;
+  }) {
+    const llm = createLLMClient(this.config);
+    const extracted = await extractReferenceStyle({
+      referenceVideoPath: opts.referenceVideoPath,
+      name: opts.name,
+      workerUrl: this.config.asr.mlxWorkerUrl,
+      llm,
+    });
+    const saved = await this.store.saveStyle(extracted.blueprint);
+    return { ...extracted, blueprint: saved };
   }
 }

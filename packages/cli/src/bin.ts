@@ -20,11 +20,13 @@ Lexic — Command-driven short-video editor for podcasts & talking-head videos
 Usage:
   lexic doctor                         Check ffmpeg, Node & configured AI/ASR providers
   lexic presets                        List the 3 Phase 1 starter presets
+  lexic analyze-style <ref.mp4>        Extract a reusable StyleBlueprint from a reference video
   lexic edit <video> [options]         Auto-cut clips, generate captions/zooms & export MP4s
   lexic studio                         Start the local Claymorphic Web Studio
 
 Options for "edit":
   -p, --prompt <text>      Editing intent command (e.g. "3 punchy hooks, bold yellow captions")
+      --ref <video>        Match style of a reference short video (cut cadence, zoom & color)
       --preset <id>        bold-viral | clean-studio | warm-podcast  (default: bold-viral)
       --lang <mode>        auto | en | hi | hinglish                 (default: auto)
       --clips <n>          Number of candidate clips (1-8)           (default: 3)
@@ -61,6 +63,7 @@ async function runEdit(args: string[]): Promise<void> {
     allowPositionals: true,
     options: {
       prompt: { type: "string", short: "p", default: "" },
+      ref: { type: "string" },
       preset: { type: "string", default: "bold-viral" },
       lang: { type: "string", default: "auto" },
       clips: { type: "string", default: "3" },
@@ -105,6 +108,7 @@ async function runEdit(args: string[]): Promise<void> {
   console.log(`\nProcessing: ${videoPath}`);
   const job = await lexic.processVideo({
     videoPath,
+    referenceVideoPath: values.ref ? path.resolve(values.ref) : undefined,
     prompt: values.prompt,
     presetId,
     language,
@@ -165,6 +169,24 @@ async function main(): Promise<void> {
     for (const p of PRESET_LIST) {
       console.log(`  • ${p.id.padEnd(14)} ${p.name} — ${p.tagline}`);
     }
+    return;
+  }
+  if (command === "analyze-style") {
+    const refFile = rest[0];
+    if (!refFile) {
+      console.error("Usage: lexic analyze-style <reference.mp4> [--name 'My Style']");
+      process.exitCode = 1;
+      return;
+    }
+    const lexic = new Lexic();
+    const { blueprint, signals, analyzer } = await lexic.extractAndSaveReferenceStyle({
+      referenceVideoPath: path.resolve(refFile),
+    });
+    console.log(`\nSaved Reference Style (${analyzer}): ${blueprint.name} [${blueprint.id}]`);
+    console.log(`  Tagline:    ${blueprint.tagline}`);
+    console.log(`  Signals:    ${signals.cutsPerMin} cuts/min | brightness ${signals.avgBrightness} | contrast ${signals.avgContrast} | warmth ${signals.warmth}`);
+    console.log(`  Color:      ${blueprint.color.preset} | Zooms: ${blueprint.camera.zoomsPerMin}/min (${blueprint.camera.punchInScale}x)`);
+    console.log(`  Saved to:   ${lexic.store.styleJsonPath(blueprint.id)}`);
     return;
   }
   if (command === "edit") {

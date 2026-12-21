@@ -83,6 +83,12 @@ export function JobReviewClient({ jobId }: { jobId: string }) {
             {job?.prompt && (
               <p className="text-xs text-clay-muted">“{job.prompt}”</p>
             )}
+            {job?.styleName && (
+              <p className="mt-0.5 text-[11px] font-bold text-clay-accentDark">
+                Matched Style: {job.styleName}
+                {job.referenceFileName ? ` (${job.referenceFileName})` : ""}
+              </p>
+            )}
           </div>
         </div>
 

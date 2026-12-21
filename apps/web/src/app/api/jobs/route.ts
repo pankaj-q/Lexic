@@ -25,6 +25,9 @@ export async function POST(req: Request) {
       );
     }
 
+    const refFile = form.get("referenceVideo");
+    const customStyleId = String(form.get("customStyleId") ?? "").trim();
+
     const prompt = String(form.get("prompt") ?? "").trim();
     const rawPreset = String(form.get("presetId") ?? "bold-viral");
     const presetId: PresetId =
@@ -50,8 +53,25 @@ export async function POST(req: Request) {
 
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_") || "input.mp4";
     const videoPath = path.join(uploadsDir, safeName);
-    const arrayBuffer = await file.arrayBuffer();
-    await fs.writeFile(videoPath, Buffer.from(arrayBuffer));
+    await fs.writeFile(videoPath, Buffer.from(await file.arrayBuffer()));
+
+    let referenceVideoPath: string | undefined;
+    let referenceFileName: string | undefined;
+    if (refFile instanceof File && refFile.size > 0) {
+      const safeRef =
+        refFile.name.replace(/[^a-zA-Z0-9._-]/g, "_") || "reference.mp4";
+      referenceVideoPath = path.join(uploadsDir, `ref_${safeRef}`);
+      referenceFileName = refFile.name;
+      await fs.writeFile(
+        referenceVideoPath,
+        Buffer.from(await refFile.arrayBuffer()),
+      );
+    }
+
+    const customBlueprint =
+      !referenceVideoPath && customStyleId
+        ? (await lexic.store.getStyle(customStyleId)) ?? undefined
+        : undefined;
 
     const now = new Date().toISOString();
     await lexic.store.saveJob({
@@ -66,6 +86,9 @@ export async function POST(req: Request) {
       sourceDurationMs: 0,
       prompt,
       presetId,
+      styleId: customBlueprint?.id,
+      styleName: customBlueprint?.name,
+      referenceFileName,
       language,
       clipCountTarget,
       clips: [],
@@ -76,6 +99,9 @@ export async function POST(req: Request) {
         jobId,
         videoPath,
         sourceFileName: file.name,
+        referenceVideoPath,
+        referenceFileName,
+        customBlueprint,
         prompt,
         presetId,
         language,
