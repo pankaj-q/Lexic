@@ -3,6 +3,8 @@
 @tailwind utilities;
 
 :root {
+  --font-jakarta: "Plus Jakarta Sans";
+  --font-devanagari: "Noto Sans Devanagari";
   --clay-canvas: #fafafe;
   --clay-ink: #25234a;
   --clay-muted: #68668a;

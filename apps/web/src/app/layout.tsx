@@ -1,18 +1,5 @@
 import type { Metadata } from "next";
-import { Noto_Sans_Devanagari, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
-
-const jakarta = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
-  variable: "--font-jakarta",
-});
-
-const devanagari = Noto_Sans_Devanagari({
-  subsets: ["devanagari"],
-  weight: ["500", "600", "700", "800"],
-  variable: "--font-devanagari",
-});
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://lexic.bpankaj.online"),
@@ -33,8 +20,20 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${jakarta.variable} ${devanagari.variable}`}>
-      <body className="font-sans antialiased text-clay-ink selection:bg-violet-200">
+    <html lang="en">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link
+          rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+        />
+      </head>
+      <body className="font-sans antialiased text-[#25234a] selection:bg-violet-200">
         {children}
       </body>
     </html>
