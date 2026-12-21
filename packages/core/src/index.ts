@@ -1,4 +1,5 @@
 export * from "./config.js";
+export * from "./security.js";
 export * from "./ffmpeg.js";
 export * from "./guardrails.js";
 export * from "./director.js";

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { serializeClipForWeb } from "@/lib/clipResponse";
+import { checkRateLimit } from "@/lib/rateLimit";
 import { getLexic, getRemotionEntryPath } from "@/lib/server";
 
 export const runtime = "nodejs";
@@ -9,6 +10,14 @@ export async function POST(
   req: Request,
   context: { params: Promise<{ id: string; clipId: string }> },
 ) {
+  const limit = checkRateLimit(req, "clips:publish", 5, 60_000);
+  if (!limit.ok) {
+    return NextResponse.json(
+      { error: "Too many publish requests. Please wait a minute." },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } },
+    );
+  }
+
   try {
     const { id, clipId } = await context.params;
     const body = (await req.json().catch(() => ({}))) as {

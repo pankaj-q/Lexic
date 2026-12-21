@@ -23,6 +23,7 @@ export interface LexicConfig {
     provider: ASRProviderKind;
     groqApiKey?: string;
     mlxWorkerUrl: string;
+    workerApiKey?: string;
     whisperCppBin: string;
     whisperCppModel?: string;
   };
@@ -83,6 +84,7 @@ export function loadConfigFromEnv(overrides?: Partial<LexicConfig>): LexicConfig
       groqApiKey: overrides?.asr?.groqApiKey ?? (env.GROQ_API_KEY || undefined),
       mlxWorkerUrl:
         overrides?.asr?.mlxWorkerUrl ?? env.MLX_WORKER_URL ?? "http://localhost:8000",
+      workerApiKey: overrides?.asr?.workerApiKey ?? (env.WORKER_API_KEY || undefined),
       whisperCppBin: overrides?.asr?.whisperCppBin ?? env.WHISPER_CPP_BIN ?? "whisper-cli",
       whisperCppModel:
         overrides?.asr?.whisperCppModel ?? (env.WHISPER_CPP_MODEL || undefined),

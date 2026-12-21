@@ -1,32 +1,41 @@
+import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { ClipEDL, JobRecord, StyleBlueprint, TranscriptResult } from "@lexic/schema";
+import { assertSafeId, resolvePathWithin } from "./security.js";
 
 export class LexicStore {
   constructor(readonly dataDir: string) {}
 
   jobDir(jobId: string): string {
-    return path.join(this.dataDir, "jobs", jobId);
+    return resolvePathWithin(this.dataDir, "jobs", assertSafeId(jobId, "jobId"));
   }
 
   jobJsonPath(jobId: string): string {
-    return path.join(this.jobDir(jobId), "job.json");
+    return resolvePathWithin(this.jobDir(jobId), "job.json");
   }
 
   transcriptPath(jobId: string): string {
-    return path.join(this.jobDir(jobId), "transcript.json");
+    return resolvePathWithin(this.jobDir(jobId), "transcript.json");
   }
 
   historyPath(jobId: string, clipId: string): string {
-    return path.join(this.jobDir(jobId), "history", `${clipId}.json`);
+    return resolvePathWithin(
+      this.jobDir(jobId),
+      "history",
+      `${assertSafeId(clipId, "clipId")}.json`,
+    );
   }
 
   stylesDir(): string {
-    return path.join(this.dataDir, "styles");
+    return resolvePathWithin(this.dataDir, "styles");
   }
 
   styleJsonPath(styleId: string): string {
-    return path.join(this.stylesDir(), `${styleId}.json`);
+    return resolvePathWithin(
+      this.stylesDir(),
+      `${assertSafeId(styleId, "styleId")}.json`,
+    );
   }
 
   async saveStyle(style: StyleBlueprint): Promise<StyleBlueprint> {
@@ -49,7 +58,7 @@ export class LexicStore {
       const out: StyleBlueprint[] = [];
       for (const f of entries) {
         if (!f.endsWith(".json")) continue;
-        const raw = await fs.readFile(path.join(this.stylesDir(), f), "utf8");
+        const raw = await fs.readFile(resolvePathWithin(this.stylesDir(), f), "utf8");
         out.push(JSON.parse(raw) as StyleBlueprint);
       }
       return out.sort((a, b) => a.name.localeCompare(b.name));
@@ -64,7 +73,7 @@ export class LexicStore {
 
   private async writeJsonAtomic(filePath: string, data: unknown): Promise<void> {
     await fs.mkdir(path.dirname(filePath), { recursive: true });
-    const tmp = `${filePath}.${Date.now()}.tmp`;
+    const tmp = `${filePath}.${crypto.randomUUID()}.tmp`;
     await fs.writeFile(tmp, JSON.stringify(data, null, 2), "utf8");
     await fs.rename(tmp, filePath);
   }
@@ -85,7 +94,7 @@ export class LexicStore {
   }
 
   async listJobs(): Promise<JobRecord[]> {
-    const jobsRoot = path.join(this.dataDir, "jobs");
+    const jobsRoot = resolvePathWithin(this.dataDir, "jobs");
     try {
       const entries = await fs.readdir(jobsRoot, { withFileTypes: true });
       const jobs: JobRecord[] = [];

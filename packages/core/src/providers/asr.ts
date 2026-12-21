@@ -78,10 +78,13 @@ async function transcribeWithMlxSidecar(
   videoPath: string,
   workerUrl: string,
   language: LanguageMode,
+  workerApiKey?: string,
 ): Promise<TranscriptResult> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (workerApiKey) headers["X-Worker-Key"] = workerApiKey;
   const res = await fetch(`${workerUrl.replace(/\/$/, "")}/transcribe`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify({
       video_path: videoPath,
       language: mapWhisperLang(language) ?? null,
@@ -209,13 +212,13 @@ export async function transcribeVideo(
   language: LanguageMode,
   config: LexicConfig,
 ): Promise<TranscriptResult> {
-  const { provider, groqApiKey, mlxWorkerUrl, whisperCppBin, whisperCppModel } = config.asr;
+  const { provider, groqApiKey, mlxWorkerUrl, workerApiKey, whisperCppBin, whisperCppModel } = config.asr;
 
   if (provider === "mock") {
     return buildMockTranscript(durationMs, language);
   }
   if (provider === "mlx-whisper") {
-    return transcribeWithMlxSidecar(videoPath, mlxWorkerUrl, language);
+    return transcribeWithMlxSidecar(videoPath, mlxWorkerUrl, language, workerApiKey);
   }
   if (provider === "whisper-cpp") {
     return transcribeWithWhisperCpp(videoPath, workDir, whisperCppBin, whisperCppModel, language);
@@ -269,8 +272,13 @@ export async function transcribeAudioBuffer(opts: {
       new Blob([new Uint8Array(opts.buffer)], { type: opts.mimeType || "audio/webm" }),
       opts.fileName || "command.webm",
     );
+    const headers: Record<string, string> = {};
+    if (opts.config.asr.workerApiKey) {
+      headers["X-Worker-Key"] = opts.config.asr.workerApiKey;
+    }
     const res = await fetch(`${mlxWorkerUrl.replace(/\/$/, "")}/transcribe-audio`, {
       method: "POST",
+      headers,
       body: form,
     });
     if (!res.ok) {

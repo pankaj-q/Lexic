@@ -242,13 +242,16 @@ async function measureSignalsWithFfmpeg(videoPath: string): Promise<ReferenceSig
 async function trySidecarSignals(
   videoPath: string,
   workerUrl: string,
+  workerApiKey?: string,
 ): Promise<Partial<ReferenceSignals> | null> {
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6000);
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (workerApiKey) headers["X-Worker-Key"] = workerApiKey;
     const res = await fetch(`${workerUrl.replace(/\/$/, "")}/analyze-style`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       signal: controller.signal,
       body: JSON.stringify({ video_path: videoPath }),
     });
@@ -279,10 +282,15 @@ export async function extractReferenceStyle(opts: {
   referenceVideoPath: string;
   name?: string;
   workerUrl: string;
+  workerApiKey?: string;
   llm: LLMClient | null;
 }): Promise<{ blueprint: StyleBlueprint; signals: ReferenceSignals; analyzer: "ffmpeg" | "ffmpeg+sidecar" }> {
   const ffSignals = await measureSignalsWithFfmpeg(opts.referenceVideoPath);
-  const sidecarSignals = await trySidecarSignals(opts.referenceVideoPath, opts.workerUrl);
+  const sidecarSignals = await trySidecarSignals(
+    opts.referenceVideoPath,
+    opts.workerUrl,
+    opts.workerApiKey,
+  );
 
   const signals: ReferenceSignals = {
     ...ffSignals,

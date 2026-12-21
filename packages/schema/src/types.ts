@@ -212,9 +212,16 @@ export const TranscriptResultSchema = z.object({
 });
 export type TranscriptResult = z.infer<typeof TranscriptResultSchema>;
 
+const SafeCssColorSchema = z
+  .string()
+  .regex(
+    /^(#[0-9a-fA-F]{3,8}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\))$/,
+    "Invalid CSS color value",
+  );
+
 export const EDLPatchSchema = z.object({
-  summary: z.string().min(1),
-  title: z.string().min(1).optional(),
+  summary: z.string().min(1).max(300),
+  title: z.string().min(1).max(120).optional(),
   shiftStartMs: z.number().min(-15000).max(15000).optional(),
   shiftEndMs: z.number().min(-15000).max(15000).optional(),
   targetLanguage: LanguageModeSchema.optional(),
@@ -226,10 +233,10 @@ export const EDLPatchSchema = z.object({
       uppercase: z.boolean().optional(),
       wordsPerLine: z.number().int().min(1).max(7).optional(),
       positionYPercent: z.number().min(20).max(78).optional(),
-      activeColor: z.string().optional(),
-      baseColor: z.string().optional(),
-      emphasisColor: z.string().optional(),
-      pillBg: z.string().nullable().optional(),
+      activeColor: SafeCssColorSchema.optional(),
+      baseColor: SafeCssColorSchema.optional(),
+      emphasisColor: SafeCssColorSchema.optional(),
+      pillBg: SafeCssColorSchema.nullable().optional(),
       animation: CaptionAnimationSchema.optional(),
     })
     .optional(),

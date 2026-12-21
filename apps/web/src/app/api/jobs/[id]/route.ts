@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { serializeJobForWeb } from "@/lib/clipResponse";
 import { getLexic } from "@/lib/server";
 
 export const runtime = "nodejs";
@@ -10,21 +11,13 @@ export async function GET(
 ) {
   const { id } = await context.params;
   const lexic = getLexic();
-  const job = await lexic.store.getJob(id);
-  if (!job) {
-    return NextResponse.json({ error: "Job not found" }, { status: 404 });
+  try {
+    const job = await lexic.store.getJob(id);
+    if (!job) {
+      return NextResponse.json({ error: "Job not found" }, { status: 404 });
+    }
+    return NextResponse.json({ job: serializeJobForWeb(job) });
+  } catch {
+    return NextResponse.json({ error: "Invalid job id" }, { status: 400 });
   }
-
-  const enriched = {
-    ...job,
-    clips: job.clips.map((c) => ({
-      ...c,
-      previewVideoUrl: `/api/jobs/${job.id}/video`,
-      renderedVideoUrl: c.renderedVideoPath
-        ? `/api/jobs/${job.id}/clips/${c.clipId}/download`
-        : undefined,
-    })),
-  };
-
-  return NextResponse.json({ job: enriched });
 }

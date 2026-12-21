@@ -1,14 +1,26 @@
-import type { ClipEDL } from "@lexic/schema";
+import type { ClipEDL, JobRecord } from "@lexic/schema";
+import { safeExternalHttpsUrl } from "@lexic/core";
 
 /**
- * Adds browser-reachable preview/download URLs to a ClipEDL returned by web API routes.
+ * Strips internal server filesystem paths and validates external links before sending clips to browsers.
  */
 export function serializeClipForWeb(jobId: string, clip: ClipEDL): ClipEDL {
   return {
     ...clip,
+    sourceVideoPath: "",
+    renderedVideoPath: undefined,
+    instagramPermalink: safeExternalHttpsUrl(clip.instagramPermalink),
     previewVideoUrl: `/api/jobs/${jobId}/video`,
     renderedVideoUrl: clip.renderedVideoPath
       ? `/api/jobs/${jobId}/clips/${clip.clipId}/download`
       : undefined,
+  };
+}
+
+export function serializeJobForWeb(job: JobRecord): JobRecord {
+  return {
+    ...job,
+    sourceVideoPath: "",
+    clips: job.clips.map((c) => serializeClipForWeb(job.id, c)),
   };
 }

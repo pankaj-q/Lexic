@@ -43,6 +43,7 @@ export async function analyzeReframeTrack(opts: {
   endMs: number;
   mode: ReframeMode;
   workerUrl: string;
+  workerApiKey?: string;
 }): Promise<ReframeKeyframe[]> {
   if (opts.mode === "center") {
     return [{ timelineMs: 0, cx: 0.5, cy: 0.36 }];
@@ -51,9 +52,11 @@ export async function analyzeReframeTrack(opts: {
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (opts.workerApiKey) headers["X-Worker-Key"] = opts.workerApiKey;
     const res = await fetch(`${opts.workerUrl.replace(/\/$/, "")}/reframe`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       signal: controller.signal,
       body: JSON.stringify({
         video_path: opts.videoPath,

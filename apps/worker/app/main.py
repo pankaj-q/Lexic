@@ -1,11 +1,39 @@
+import hmac
+import os
 import tempfile
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 from pydantic import BaseModel
 
-app = FastAPI(title="Lexic Optional ML Sidecar", version="0.2.0")
+app = FastAPI(title="Lexic Optional ML Sidecar", version="0.3.0")
+
+MAX_AUDIO_UPLOAD_BYTES = 15 * 1024 * 1024  # 15 MB
+ALLOWED_AUDIO_EXTS = {".webm", ".ogg", ".wav", ".mp3", ".m4a"}
+
+
+def verify_worker_key(x_worker_key: Optional[str] = Header(default=None)) -> None:
+    expected = os.getenv("WORKER_API_KEY", "").strip()
+    if not expected:
+        return
+    if not x_worker_key or not hmac.compare_digest(x_worker_key, expected):
+        raise HTTPException(status_code=401, detail="Unauthorized worker request.")
+
+
+def resolve_allowed_video(raw_path: str) -> Path:
+    candidate = Path(raw_path).expanduser().resolve()
+    allowed_root = os.getenv("LEXIC_ALLOWED_MEDIA_DIR", "").strip()
+    if allowed_root:
+        root = Path(allowed_root).expanduser().resolve()
+        if candidate != root and root not in candidate.parents:
+            raise HTTPException(
+                status_code=403,
+                detail="Access denied: video path is outside allowed media directory.",
+            )
+    if not candidate.exists() or not candidate.is_file():
+        raise HTTPException(status_code=404, detail="Video file not found.")
+    return candidate
 
 
 class TranscribeRequest(BaseModel):
@@ -30,16 +58,15 @@ class StyleAnalyzeRequest(BaseModel):
 def health():
     return {
         "status": "ok",
-        "phase": 3,
+        "phase": 4,
+        "auth_enabled": bool(os.getenv("WORKER_API_KEY", "").strip()),
         "capabilities": ["mlx-whisper", "transcribe-audio", "reframe", "analyze-style"],
     }
 
 
-@app.post("/transcribe")
+@app.post("/transcribe", dependencies=[Depends(verify_worker_key)])
 def transcribe(req: TranscribeRequest):
-    path = Path(req.video_path)
-    if not path.exists():
-        raise HTTPException(status_code=404, detail=f"Video not found: {req.video_path}")
+    path = resolve_allowed_video(req.video_path)
 
     try:
         import mlx_whisper  # type: ignore
@@ -76,11 +103,21 @@ def transcribe(req: TranscribeRequest):
     }
 
 
-@app.post("/transcribe-audio")
+@app.post("/transcribe-audio", dependencies=[Depends(verify_worker_key)])
 async def transcribe_audio(
     audio: UploadFile = File(...),
     model: str = "mlx-community/whisper-large-v3-turbo",
 ):
+    suffix = Path(audio.filename or "command.webm").suffix.lower() or ".webm"
+    if suffix not in ALLOWED_AUDIO_EXTS:
+        raise HTTPException(status_code=400, detail=f"Unsupported audio format: {suffix}")
+
+    data = await audio.read(MAX_AUDIO_UPLOAD_BYTES + 1)
+    if len(data) == 0:
+        raise HTTPException(status_code=400, detail="Empty audio upload.")
+    if len(data) > MAX_AUDIO_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Audio clip exceeds 15 MB limit.")
+
     try:
         import mlx_whisper  # type: ignore
     except ImportError as exc:
@@ -89,8 +126,6 @@ async def transcribe_audio(
             detail="mlx-whisper is not installed. Run: pip install -r requirements.txt",
         ) from exc
 
-    suffix = Path(audio.filename or "command.webm").suffix or ".webm"
-    data = await audio.read()
     with tempfile.NamedTemporaryFile(suffix=suffix, delete=True) as tmp:
         tmp.write(data)
         tmp.flush()
@@ -99,11 +134,9 @@ async def transcribe_audio(
     return {"text": str(result.get("text", "")).strip()}
 
 
-@app.post("/reframe")
+@app.post("/reframe", dependencies=[Depends(verify_worker_key)])
 def reframe(req: ReframeRequest):
-    path = Path(req.video_path)
-    if not path.exists():
-        raise HTTPException(status_code=404, detail=f"Video not found: {req.video_path}")
+    path = resolve_allowed_video(req.video_path)
 
     try:
         import cv2  # type: ignore
@@ -162,7 +195,6 @@ def reframe(req: ReframeRequest):
                 detections = res.detections or []
                 faces_found = len(detections)
                 if detections:
-                    # Pick largest face box as primary speaker heuristic
                     best = max(
                         detections,
                         key=lambda d: d.location_data.relative_bounding_box.width
@@ -201,11 +233,9 @@ def reframe(req: ReframeRequest):
     }
 
 
-@app.post("/analyze-style")
+@app.post("/analyze-style", dependencies=[Depends(verify_worker_key)])
 def analyze_style(req: StyleAnalyzeRequest):
-    path = Path(req.video_path)
-    if not path.exists():
-        raise HTTPException(status_code=404, detail=f"Reference video not found: {req.video_path}")
+    path = resolve_allowed_video(req.video_path)
 
     try:
         import cv2  # type: ignore
@@ -221,7 +251,8 @@ def analyze_style(req: StyleAnalyzeRequest):
         raise HTTPException(status_code=400, detail="Could not open reference video.")
 
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
-    max_frames = int(min(max(30, req.max_seconds * fps), cap.get(cv2.CAP_PROP_FRAME_COUNT) or 900))
+    max_sec = max(1, min(90, req.max_seconds))
+    max_frames = int(min(max(30, max_sec * fps), cap.get(cv2.CAP_PROP_FRAME_COUNT) or 900))
     step = max(1, int(fps // 3))
 
     prev_gray = None
@@ -247,7 +278,6 @@ def analyze_style(req: StyleAnalyzeRequest):
             saturation_vals.append(float(np.mean(hsv[:, :, 1])) / 255.0)
             contrast_vals.append(min(1.0, float(np.std(gray)) / 90.0))
 
-            # Warmth heuristic: mean Red - Blue normalized
             b_mean = float(np.mean(small[:, :, 0]))
             r_mean = float(np.mean(small[:, :, 2]))
             warmth_vals.append(max(-0.22, min(0.22, (r_mean - b_mean) / 220.0)))

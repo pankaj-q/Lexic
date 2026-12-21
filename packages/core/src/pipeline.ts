@@ -117,6 +117,7 @@ export class Lexic {
         const extracted = await extractReferenceStyle({
           referenceVideoPath: input.referenceVideoPath,
           workerUrl: this.config.asr.mlxWorkerUrl,
+          workerApiKey: this.config.asr.workerApiKey,
           llm,
         });
         activeBlueprint = await this.store.saveStyle(extracted.blueprint);
@@ -194,6 +195,7 @@ export class Lexic {
                 endMs: seg.sourceEndMs,
                 mode: c.blueprint.camera.reframeMode,
                 workerUrl: this.config.asr.mlxWorkerUrl,
+                workerApiKey: this.config.asr.workerApiKey,
               })
             : c.reframeTrack;
 
@@ -381,6 +383,7 @@ export class Lexic {
       referenceVideoPath: opts.referenceVideoPath,
       name: opts.name,
       workerUrl: this.config.asr.mlxWorkerUrl,
+      workerApiKey: this.config.asr.workerApiKey,
       llm,
     });
     const saved = await this.store.saveStyle(extracted.blueprint);

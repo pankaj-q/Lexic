@@ -2,19 +2,40 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { NextResponse } from "next/server";
+import {
+  assertAllowedExtension,
+  assertSafeId,
+  assertWithinSize,
+  resolvePathWithin,
+  sanitizeFilename,
+} from "@lexic/core";
 import type { LanguageMode, PresetId } from "@lexic/schema";
+import { serializeJobForWeb } from "@/lib/clipResponse";
+import { checkRateLimit } from "@/lib/rateLimit";
 import { getLexic } from "@/lib/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const MAX_RAW_VIDEO_BYTES = 500 * 1024 * 1024; // 500 MB
+const MAX_REF_VIDEO_BYTES = 150 * 1024 * 1024; // 150 MB
+const MAX_PROMPT_CHARS = 1000;
+
 export async function GET() {
   const lexic = getLexic();
   const jobs = await lexic.store.listJobs();
-  return NextResponse.json({ jobs });
+  return NextResponse.json({ jobs: jobs.map(serializeJobForWeb) });
 }
 
 export async function POST(req: Request) {
+  const limit = checkRateLimit(req, "jobs:create", 10, 60_000);
+  if (!limit.ok) {
+    return NextResponse.json(
+      { error: "Too many uploads. Please wait a moment and try again." },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } },
+    );
+  }
+
   try {
     const form = await req.formData();
     const file = form.get("video");
@@ -25,10 +46,21 @@ export async function POST(req: Request) {
       );
     }
 
-    const refFile = form.get("referenceVideo");
-    const customStyleId = String(form.get("customStyleId") ?? "").trim();
+    assertAllowedExtension(file.name, "video");
+    assertWithinSize(file.size, MAX_RAW_VIDEO_BYTES, "Video file");
 
-    const prompt = String(form.get("prompt") ?? "").trim();
+    const refFile = form.get("referenceVideo");
+    if (refFile instanceof File && refFile.size > 0) {
+      assertAllowedExtension(refFile.name, "video");
+      assertWithinSize(refFile.size, MAX_REF_VIDEO_BYTES, "Reference video");
+    }
+
+    const customStyleIdRaw = String(form.get("customStyleId") ?? "").trim();
+    const customStyleId = customStyleIdRaw
+      ? assertSafeId(customStyleIdRaw, "customStyleId")
+      : "";
+
+    const prompt = String(form.get("prompt") ?? "").trim().slice(0, MAX_PROMPT_CHARS);
     const rawPreset = String(form.get("presetId") ?? "bold-viral");
     const presetId: PresetId =
       rawPreset === "clean-studio" || rawPreset === "warm-podcast"
@@ -47,21 +79,20 @@ export async function POST(req: Request) {
     );
 
     const lexic = getLexic();
-    const jobId = `job_${crypto.randomBytes(5).toString("hex")}`;
-    const uploadsDir = path.join(lexic.config.dataDir, "uploads", jobId);
+    const jobId = `job_${crypto.randomBytes(6).toString("hex")}`;
+    const uploadsDir = resolvePathWithin(lexic.config.dataDir, "uploads", jobId);
     await fs.mkdir(uploadsDir, { recursive: true });
 
-    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_") || "input.mp4";
-    const videoPath = path.join(uploadsDir, safeName);
+    const safeName = sanitizeFilename(file.name, "input.mp4");
+    const videoPath = resolvePathWithin(uploadsDir, safeName);
     await fs.writeFile(videoPath, Buffer.from(await file.arrayBuffer()));
 
     let referenceVideoPath: string | undefined;
     let referenceFileName: string | undefined;
     if (refFile instanceof File && refFile.size > 0) {
-      const safeRef =
-        refFile.name.replace(/[^a-zA-Z0-9._-]/g, "_") || "reference.mp4";
-      referenceVideoPath = path.join(uploadsDir, `ref_${safeRef}`);
-      referenceFileName = refFile.name;
+      const safeRef = sanitizeFilename(refFile.name, "reference.mp4");
+      referenceVideoPath = resolvePathWithin(uploadsDir, `ref_${safeRef}`);
+      referenceFileName = path.basename(refFile.name);
       await fs.writeFile(
         referenceVideoPath,
         Buffer.from(await refFile.arrayBuffer()),
@@ -81,7 +112,7 @@ export async function POST(req: Request) {
       stage: "queued",
       progress: 5,
       message: "Queued for processing…",
-      sourceFileName: file.name,
+      sourceFileName: path.basename(file.name),
       sourceVideoPath: videoPath,
       sourceDurationMs: 0,
       prompt,
@@ -98,7 +129,7 @@ export async function POST(req: Request) {
       .processVideo({
         jobId,
         videoPath,
-        sourceFileName: file.name,
+        sourceFileName: path.basename(file.name),
         referenceVideoPath,
         referenceFileName,
         customBlueprint,
@@ -113,9 +144,11 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ id: jobId }, { status: 201 });
   } catch (err) {
+    const message = err instanceof Error ? err.message : "Upload failed";
+    const isValidation = /unsupported|exceeds|empty|invalid|traversal/i.test(message);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Upload failed" },
-      { status: 500 },
+      { error: message },
+      { status: isValidation ? 400 : 500 },
     );
   }
 }

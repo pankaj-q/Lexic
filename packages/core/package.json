@@ -13,7 +13,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --test dist/core.test.js",
+    "test": "node --test dist/core.test.js dist/security.test.js",
     "clean": "rm -rf dist"
   },
   "dependencies": {

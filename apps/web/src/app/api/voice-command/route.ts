@@ -1,10 +1,22 @@
 import { NextResponse } from "next/server";
+import { assertAllowedExtension, assertWithinSize } from "@lexic/core";
+import { checkRateLimit } from "@/lib/rateLimit";
 import { getLexic } from "@/lib/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const MAX_VOICE_BYTES = 15 * 1024 * 1024; // 15 MB
+
 export async function POST(req: Request) {
+  const limit = checkRateLimit(req, "voice:transcribe", 20, 60_000);
+  if (!limit.ok) {
+    return NextResponse.json(
+      { error: "Too many voice requests. Please slow down." },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } },
+    );
+  }
+
   try {
     const form = await req.formData();
     const audio = form.get("audio");
@@ -15,19 +27,25 @@ export async function POST(req: Request) {
       );
     }
 
+    const fileName = audio.name || "command.webm";
+    assertAllowedExtension(fileName, "audio");
+    assertWithinSize(audio.size, MAX_VOICE_BYTES, "Voice audio");
+
     const buffer = Buffer.from(await audio.arrayBuffer());
     const lexic = getLexic();
     const result = await lexic.transcribeVoiceCommand({
       buffer,
-      fileName: audio.name || "command.webm",
+      fileName,
       mimeType: audio.type || "audio/webm",
     });
 
     return NextResponse.json(result);
   } catch (err) {
+    const message = err instanceof Error ? err.message : "Voice transcription failed";
+    const isValidation = /unsupported|exceeds|empty/i.test(message);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Voice transcription failed" },
-      { status: 500 },
+      { error: message },
+      { status: isValidation ? 400 : 500 },
     );
   }
 }

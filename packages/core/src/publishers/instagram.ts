@@ -1,6 +1,7 @@
 import type { ClipEDL } from "@lexic/schema";
 import type { InstagramConfig } from "../config.js";
 import type { PublishClipInput, PublishResult, SocialPublisher } from "../publisher.js";
+import { assertPublicHttpsUrl } from "../security.js";
 
 export interface InstagramStatus {
   configured: boolean;
@@ -46,22 +47,6 @@ export function buildInstagramCaption(clip: ClipEDL): string {
   return lines.join("\n").slice(0, 2200);
 }
 
-function validatePublicHttpsUrl(rawUrl: string): void {
-  let parsed: URL;
-  try {
-    parsed = new URL(rawUrl);
-  } catch {
-    throw new Error("Instagram Reels requires a valid public HTTPS videoUrl.");
-  }
-  const host = parsed.hostname.toLowerCase();
-  const isLocal = host === "localhost" || host === "127.0.0.1" || host.endsWith(".local");
-  if (parsed.protocol !== "https:" || isLocal) {
-    throw new Error(
-      "Instagram Graph API cannot fetch localhost/HTTP videos. Host the rendered MP4 on HTTPS (e.g., Cloudflare R2 or your deployed domain).",
-    );
-  }
-}
-
 /**
  * Meta Instagram Graph API publisher for Creator and Business accounts.
  * Flow: create REELS container -> poll until FINISHED -> publish container -> fetch permalink.
@@ -95,24 +80,33 @@ export class InstagramReelsPublisher implements SocialPublisher {
     };
   }
 
-  private async postForm(url: string, params: Record<string, string>): Promise<Record<string, unknown>> {
+  private async postForm(
+    url: string,
+    params: Record<string, string>,
+    accessToken: string,
+  ): Promise<Record<string, unknown>> {
     const res = await this.fetchFn(url, {
       method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Authorization: `Bearer ${accessToken}`,
+      },
       body: new URLSearchParams(params).toString(),
     });
     const data = (await res.json()) as Record<string, unknown>;
     if (!res.ok) {
       const errObj = data.error as { message?: string } | undefined;
-      throw new Error(`Instagram API ${res.status}: ${errObj?.message ?? JSON.stringify(data)}`);
+      throw new Error(`Instagram API ${res.status}: ${errObj?.message ?? "request rejected"}`);
     }
     return data;
   }
 
   private async waitUntilReady(creationId: string, accessToken: string): Promise<void> {
     for (let attempt = 0; attempt < this.maxPollAttempts; attempt++) {
-      const url = `${this.graphBase}/${encodeURIComponent(creationId)}?fields=status_code,status&access_token=${encodeURIComponent(accessToken)}`;
-      const res = await this.fetchFn(url);
+      const url = `${this.graphBase}/${encodeURIComponent(creationId)}?fields=status_code,status`;
+      const res = await this.fetchFn(url, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
       const data = (await res.json()) as {
         status_code?: string;
         status?: string;
@@ -136,7 +130,7 @@ export class InstagramReelsPublisher implements SocialPublisher {
 
   async publishClip(input: PublishClipInput): Promise<PublishResult> {
     const { userId, accessToken } = this.assertConfigured();
-    validatePublicHttpsUrl(input.videoUrl);
+    assertPublicHttpsUrl(input.videoUrl);
 
     const caption = input.caption?.trim() || buildInstagramCaption(input.clip);
     const createData = await this.postForm(
@@ -146,8 +140,8 @@ export class InstagramReelsPublisher implements SocialPublisher {
         video_url: input.videoUrl,
         caption,
         share_to_feed: String(input.shareToFeed !== false),
-        access_token: accessToken,
       },
+      accessToken,
     );
 
     const creationId = typeof createData.id === "string" ? createData.id : "";
@@ -159,10 +153,8 @@ export class InstagramReelsPublisher implements SocialPublisher {
 
     const pubData = await this.postForm(
       `${this.graphBase}/${encodeURIComponent(userId)}/media_publish`,
-      {
-        creation_id: creationId,
-        access_token: accessToken,
-      },
+      { creation_id: creationId },
+      accessToken,
     );
 
     const mediaId = typeof pubData.id === "string" ? pubData.id : creationId;
@@ -170,7 +162,8 @@ export class InstagramReelsPublisher implements SocialPublisher {
 
     try {
       const pRes = await this.fetchFn(
-        `${this.graphBase}/${encodeURIComponent(mediaId)}?fields=permalink&access_token=${encodeURIComponent(accessToken)}`,
+        `${this.graphBase}/${encodeURIComponent(mediaId)}?fields=permalink`,
+        { headers: { Authorization: `Bearer ${accessToken}` } },
       );
       if (pRes.ok) {
         const pData = (await pRes.json()) as { permalink?: string };

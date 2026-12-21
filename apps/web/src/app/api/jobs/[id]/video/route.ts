@@ -3,6 +3,7 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { NextResponse } from "next/server";
+import { resolvePathWithin } from "@lexic/core";
 import { getLexic } from "@/lib/server";
 
 export const runtime = "nodejs";
@@ -22,29 +23,56 @@ export async function GET(
 ) {
   const { id } = await context.params;
   const lexic = getLexic();
-  const job = await lexic.store.getJob(id);
+  let job;
+  try {
+    job = await lexic.store.getJob(id);
+  } catch {
+    return NextResponse.json({ error: "Invalid job id" }, { status: 400 });
+  }
   if (!job) {
     return NextResponse.json({ error: "Job not found" }, { status: 404 });
   }
 
-  const stat = await fsp.stat(job.sourceVideoPath).catch(() => null);
+  let safeVideoPath: string;
+  try {
+    safeVideoPath = resolvePathWithin(lexic.config.dataDir, job.sourceVideoPath);
+  } catch {
+    return NextResponse.json({ error: "Invalid video path" }, { status: 403 });
+  }
+
+  const stat = await fsp.stat(safeVideoPath).catch(() => null);
   if (!stat) {
     return NextResponse.json({ error: "Source video missing" }, { status: 404 });
   }
 
-  const contentType = mimeForExt(job.sourceVideoPath);
+  const contentType = mimeForExt(safeVideoPath);
   const range = req.headers.get("range");
 
   if (range) {
-    const match = range.match(/bytes=(\d*)-(\d*)/);
-    const start = match?.[1] ? Number(match[1]) : 0;
-    const end = match?.[2] ? Number(match[2]) : stat.size - 1;
+    const match = range.match(/^bytes=(\d*)-(\d*)$/);
+    if (!match) {
+      return new NextResponse(null, {
+        status: 416,
+        headers: { "Content-Range": `bytes */${stat.size}` },
+      });
+    }
+    const start = match[1] ? Number(match[1]) : 0;
+    const end = match[2] ? Number(match[2]) : stat.size - 1;
+    if (
+      !Number.isFinite(start) ||
+      !Number.isFinite(end) ||
+      start < 0 ||
+      start >= stat.size ||
+      end < start
+    ) {
+      return new NextResponse(null, {
+        status: 416,
+        headers: { "Content-Range": `bytes */${stat.size}` },
+      });
+    }
     const clampedEnd = Math.min(end, stat.size - 1);
     const chunkSize = clampedEnd - start + 1;
-    const stream = fs.createReadStream(job.sourceVideoPath, {
-      start,
-      end: clampedEnd,
-    });
+    const stream = fs.createReadStream(safeVideoPath, { start, end: clampedEnd });
     return new NextResponse(Readable.toWeb(stream) as ReadableStream, {
       status: 206,
       headers: {
@@ -52,17 +80,19 @@ export async function GET(
         "Accept-Ranges": "bytes",
         "Content-Length": String(chunkSize),
         "Content-Type": contentType,
+        "X-Content-Type-Options": "nosniff",
       },
     });
   }
 
-  const stream = fs.createReadStream(job.sourceVideoPath);
+  const stream = fs.createReadStream(safeVideoPath);
   return new NextResponse(Readable.toWeb(stream) as ReadableStream, {
     status: 200,
     headers: {
       "Content-Length": String(stat.size),
       "Accept-Ranges": "bytes",
       "Content-Type": contentType,
+      "X-Content-Type-Options": "nosniff",
     },
   });
 }

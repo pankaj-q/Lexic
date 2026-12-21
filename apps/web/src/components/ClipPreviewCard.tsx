@@ -328,11 +328,11 @@ export function ClipPreviewCard({
         </button>
       </div>
 
-      {clip.instagramPermalink ? (
+      {clip.instagramPermalink && clip.instagramPermalink.startsWith("https://") ? (
         <a
           href={clip.instagramPermalink}
           target="_blank"
-          rel="noreferrer"
+          rel="noopener noreferrer"
           className="clay-btn-mint flex w-full items-center justify-center gap-2 py-2 text-[11px] font-extrabold"
         >
           <Instagram className="h-3.5 w-3.5" />

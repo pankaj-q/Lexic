@@ -316,16 +316,20 @@ describe("@lexic/core phase 4 instagram reels publisher", () => {
     });
     await assert.rejects(
       () => pub.publishClip({ clip: sampleClip, videoUrl: "http://localhost:3000/v.mp4" }),
-      /localhost\/HTTP/i,
+      /HTTPS|localhost/i,
     );
   });
 
-  it("executes create -> poll -> publish -> permalink flow", async () => {
+  it("executes create -> poll -> publish -> permalink flow using Bearer header", async () => {
     const calls: string[] = [];
+    const authHeaders: Array<string | null> = [];
     let polls = 0;
-    const mockFetch: typeof fetch = async (input) => {
+    const mockFetch: typeof fetch = async (input, init) => {
       const url = String(input);
       calls.push(url);
+      const headers = new Headers(init?.headers);
+      authHeaders.push(headers.get("authorization"));
+      assert.equal(url.includes("access_token="), false);
       if (url.endsWith("/123/media")) {
         return new Response(JSON.stringify({ id: "cont_9" }), { status: 200 });
       }
@@ -365,5 +369,6 @@ describe("@lexic/core phase 4 instagram reels publisher", () => {
     assert.equal(result.permalink, "https://instagram.com/reel/abc/");
     assert.equal(polls, 2);
     assert.equal(calls.length, 5);
+    assert.ok(authHeaders.every((h) => h === "Bearer tok"));
   });
 });
