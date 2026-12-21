@@ -14,6 +14,7 @@
     "@lexic/remotion": "workspace:*",
     "@lexic/schema": "workspace:*",
     "@remotion/player": "^4.0.270",
+    "framer-motion": "^15.0.3",
     "lucide-react": "^0.475.0",
     "next": "^15.2.0",
     "react": "^19.0.0",

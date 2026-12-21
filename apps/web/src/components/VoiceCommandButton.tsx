@@ -1,7 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { motion } from "framer-motion";
 import { Loader2, Mic, Square } from "lucide-react";
+import { playUiSound } from "@/lib/sounds";
 
 interface VoiceCommandButtonProps {
   onTranscript: (text: string) => void;
@@ -22,11 +24,13 @@ export function VoiceCommandButton({
 
   async function toggleRecording() {
     if (state === "recording") {
+      playUiSound("micStop");
       recorderRef.current?.stop();
       return;
     }
 
     if (typeof window === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      playUiSound("error");
       onError?.("Voice recording is not supported in this browser.");
       return;
     }
@@ -54,8 +58,10 @@ export function VoiceCommandButton({
           if (!res.ok || !data.text) {
             throw new Error(data.error ?? "Could not transcribe voice command.");
           }
+          playUiSound("approve");
           onTranscript(data.text);
         } catch (err) {
+          playUiSound("error");
           onError?.(err instanceof Error ? err.message : "Voice transcription failed.");
         } finally {
           setState("idle");
@@ -63,25 +69,29 @@ export function VoiceCommandButton({
       };
 
       recorder.start();
+      playUiSound("micStart");
       setState("recording");
     } catch {
+      playUiSound("error");
       onError?.("Microphone permission denied.");
       setState("idle");
     }
   }
 
   return (
-    <button
+    <motion.button
       type="button"
       onClick={toggleRecording}
       disabled={disabled || state === "transcribing"}
+      whileHover={{ y: -1 }}
+      whileTap={{ scale: 0.94 }}
       title={
         state === "recording"
           ? "Stop recording voice command"
           : "Speak your command"
       }
-      className={`inline-flex shrink-0 items-center justify-center transition-all disabled:opacity-50 ${
-        compact ? "h-9 w-9 rounded-full" : "gap-1.5 px-3.5 py-2 text-xs font-bold rounded-full"
+      className={`inline-flex shrink-0 items-center justify-center transition-colors disabled:opacity-50 ${
+        compact ? "h-9 w-9 rounded-full" : "gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold"
       } ${
         state === "recording"
           ? "clay-btn-coral animate-pulse"
@@ -104,6 +114,6 @@ export function VoiceCommandButton({
               : "Speak"}
         </span>
       )}
-    </button>
+    </motion.button>
   );
 }

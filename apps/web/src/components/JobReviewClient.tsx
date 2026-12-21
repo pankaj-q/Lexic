@@ -3,8 +3,11 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { ClipEDL, JobRecord } from "@lexic/schema";
+import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, CheckCircle2, Loader2, Sparkles } from "lucide-react";
+import { playUiSound } from "@/lib/sounds";
 import { ClipPreviewCard } from "./ClipPreviewCard";
+import { SoundToggle } from "./SoundToggle";
 
 const STAGES: Array<{ key: JobRecord["stage"]; label: string }> = [
   { key: "ingesting", label: "Preparing video" },
@@ -79,6 +82,7 @@ export function JobReviewClient({ jobId }: { jobId: string }) {
         <div className="flex items-center gap-3">
           <Link
             href="/"
+            onClick={() => playUiSound("click")}
             className="clay-pill flex h-10 w-10 items-center justify-center text-clay-ink"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -102,14 +106,17 @@ export function JobReviewClient({ jobId }: { jobId: string }) {
           </div>
         </div>
 
-        {job?.stage === "ready" && (
-          <div className="clay-pill inline-flex items-center gap-2 px-4 py-2 text-xs font-extrabold text-clay-ink">
-            <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-            <span>
-              {approvedCount} / {job.clips.length} Approved
-            </span>
-          </div>
-        )}
+        <div className="flex items-center gap-2">
+          {job?.stage === "ready" && (
+            <div className="clay-pill inline-flex items-center gap-2 px-4 py-2 text-xs font-extrabold text-clay-ink">
+              <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+              <span>
+                {approvedCount} / {job.clips.length} Approved
+              </span>
+            </div>
+          )}
+          <SoundToggle />
+        </div>
       </header>
 
       {error && (
@@ -193,19 +200,28 @@ export function JobReviewClient({ jobId }: { jobId: string }) {
         </section>
       )}
 
-      {job?.stage === "ready" && (
-        <section className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {job.clips.map((clip) => (
-            <ClipPreviewCard
-              key={clip.clipId}
-              jobId={job.id}
-              clip={clip}
-              instagramConfigured={instagramConfigured}
-              onUpdated={handleClipUpdated}
-            />
-          ))}
-        </section>
-      )}
+      <AnimatePresence mode="wait">
+        {job?.stage === "ready" && (
+          <motion.section
+            key="ready-grid"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.35 }}
+            className="grid gap-6 md:grid-cols-2 lg:grid-cols-3"
+          >
+            {job.clips.map((clip) => (
+              <ClipPreviewCard
+                key={clip.clipId}
+                jobId={job.id}
+                clip={clip}
+                instagramConfigured={instagramConfigured}
+                onUpdated={handleClipUpdated}
+              />
+            ))}
+          </motion.section>
+        )}
+      </AnimatePresence>
     </main>
   );
 }

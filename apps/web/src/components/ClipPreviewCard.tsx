@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { Player } from "@remotion/player";
 import type { ClipEDL } from "@lexic/schema";
 import { ShortClip } from "@lexic/remotion";
@@ -14,6 +15,8 @@ import {
   Send,
   Trash2,
 } from "lucide-react";
+import { playUiSound } from "@/lib/sounds";
+import { CLAY_SPRING } from "./ClayMotion";
 import { VoiceCommandButton } from "./VoiceCommandButton";
 
 interface ClipPreviewCardProps {
@@ -43,6 +46,7 @@ export function ClipPreviewCard({
   async function sendCommand(e: React.FormEvent) {
     e.preventDefault();
     if (!command.trim()) return;
+    playUiSound("submit");
     setBusy("command");
     setFeedback(null);
     try {
@@ -62,10 +66,12 @@ export function ClipPreviewCard({
       if (!res.ok || !data.clip) {
         throw new Error(data.error ?? "Command failed");
       }
+      playUiSound("toggle");
       onUpdated(data.clip);
       setCommand("");
       setFeedback(data.patch?.summary ?? "Updated preview.");
     } catch (err) {
+      playUiSound("error");
       setFeedback(err instanceof Error ? err.message : "Failed");
     } finally {
       setBusy(null);
@@ -73,6 +79,7 @@ export function ClipPreviewCard({
   }
 
   async function handleUndo() {
+    playUiSound("discard");
     setBusy("undo");
     setFeedback(null);
     try {
@@ -90,6 +97,13 @@ export function ClipPreviewCard({
   }
 
   async function updateStatus(status: "approved" | "discarded" | "needs_review") {
+    playUiSound(
+      status === "approved"
+        ? "approve"
+        : status === "discarded"
+          ? "discard"
+          : "toggle",
+    );
     setBusy(status);
     try {
       const res = await fetch(
@@ -108,6 +122,7 @@ export function ClipPreviewCard({
   }
 
   async function handleRenderAndDownload() {
+    playUiSound("submit");
     setBusy("render");
     setFeedback(null);
     try {
@@ -123,10 +138,12 @@ export function ClipPreviewCard({
       if (!res.ok || !data.clip) {
         throw new Error(data.error ?? "Render failed");
       }
+      playUiSound("approve");
       onUpdated(data.clip);
       setFeedback(`Rendered (${data.engine}) — downloading…`);
       window.location.href = `/api/jobs/${jobId}/clips/${clip.clipId}/download`;
     } catch (err) {
+      playUiSound("error");
       setFeedback(err instanceof Error ? err.message : "Render failed");
     } finally {
       setBusy(null);
@@ -135,11 +152,13 @@ export function ClipPreviewCard({
 
   async function handlePublishInstagram() {
     if (!instagramConfigured) {
+      playUiSound("click");
       setFeedback(
         "Set INSTAGRAM_USER_ID, INSTAGRAM_ACCESS_TOKEN, and HTTPS PUBLIC_BASE_URL in .env (Creator/Business account required).",
       );
       return;
     }
+    playUiSound("submit");
     setBusy("instagram");
     setFeedback(null);
     try {
@@ -159,9 +178,11 @@ export function ClipPreviewCard({
       if (!res.ok || !data.clip) {
         throw new Error(data.error ?? "Instagram publish failed");
       }
+      playUiSound("approve");
       onUpdated(data.clip);
       setFeedback(data.result?.message ?? "Published to Instagram Reels.");
     } catch (err) {
+      playUiSound("error");
       setFeedback(err instanceof Error ? err.message : "Publish failed");
     } finally {
       setBusy(null);
@@ -170,28 +191,41 @@ export function ClipPreviewCard({
 
   if (clip.status === "discarded") {
     return (
-      <div className="clay-card flex items-center justify-between p-5 opacity-70">
+      <motion.div
+        layout
+        initial={{ opacity: 0.9, scale: 0.98 }}
+        animate={{ opacity: 0.72, scale: 1 }}
+        className="clay-card flex items-center justify-between p-5"
+      >
         <div>
           <p className="text-sm font-bold text-clay-muted line-through">
             {clip.title}
           </p>
           <p className="text-xs text-clay-muted">Discarded</p>
         </div>
-        <button
+        <motion.button
           type="button"
+          whileTap={{ scale: 0.95 }}
           onClick={() => updateStatus("needs_review")}
           className="clay-pill px-3.5 py-2 text-xs font-bold text-clay-ink"
         >
           Restore
-        </button>
-      </div>
+        </motion.button>
+      </motion.div>
     );
   }
 
   const isApproved = clip.status === "approved" || clip.status === "rendered";
 
   return (
-    <article className="clay-card flex flex-col gap-4 p-5">
+    <motion.article
+      layout
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={CLAY_SPRING}
+      whileHover={{ y: -2 }}
+      className="clay-card flex flex-col gap-4 p-5"
+    >
       <div className="flex items-start justify-between gap-3">
         <div>
           <h3 className="text-base font-extrabold leading-snug text-clay-ink">
@@ -261,9 +295,10 @@ export function ClipPreviewCard({
           }
           onError={(msg) => setFeedback(msg)}
         />
-        <button
+        <motion.button
           type="submit"
           disabled={busy !== null || !command.trim()}
+          whileTap={{ scale: 0.92 }}
           className="clay-btn-primary flex h-9 w-9 shrink-0 items-center justify-center disabled:opacity-50"
           title="Apply command"
         >
@@ -272,27 +307,36 @@ export function ClipPreviewCard({
           ) : (
             <Send className="h-3.5 w-3.5" />
           )}
-        </button>
-        <button
+        </motion.button>
+        <motion.button
           type="button"
           onClick={handleUndo}
           disabled={busy !== null || clip.version <= 1}
+          whileTap={{ scale: 0.92 }}
           className="clay-pill flex h-9 w-9 shrink-0 items-center justify-center text-clay-muted disabled:opacity-40"
           title="Undo last change"
         >
           <RotateCcw className="h-3.5 w-3.5" />
-        </button>
+        </motion.button>
       </form>
 
-      {feedback && (
-        <p className="rounded-xl bg-violet-50 px-3 py-2 text-xs font-semibold text-clay-accentDark">
-          {feedback}
-        </p>
-      )}
+      <AnimatePresence>
+        {feedback && (
+          <motion.p
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            className="rounded-xl bg-violet-50 px-3 py-2 text-xs font-semibold text-clay-accentDark"
+          >
+            {feedback}
+          </motion.p>
+        )}
+      </AnimatePresence>
 
       <div className="flex flex-wrap items-center gap-2 pt-1">
-        <button
+        <motion.button
           type="button"
+          whileTap={{ scale: 0.95 }}
           onClick={() => updateStatus(isApproved ? "needs_review" : "approved")}
           disabled={busy !== null}
           className={`inline-flex flex-1 items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-extrabold ${
@@ -301,10 +345,11 @@ export function ClipPreviewCard({
         >
           <CheckCircle2 className="h-4 w-4" />
           {isApproved ? "Approved" : "Approve"}
-        </button>
+        </motion.button>
 
-        <button
+        <motion.button
           type="button"
+          whileTap={{ scale: 0.95 }}
           onClick={handleRenderAndDownload}
           disabled={busy !== null}
           className="clay-btn-primary inline-flex flex-1 items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-extrabold disabled:opacity-60"
@@ -315,17 +360,18 @@ export function ClipPreviewCard({
             <Download className="h-4 w-4" />
           )}
           {busy === "render" ? "Rendering…" : "Download"}
-        </button>
+        </motion.button>
 
-        <button
+        <motion.button
           type="button"
+          whileTap={{ scale: 0.92 }}
           onClick={() => updateStatus("discarded")}
           disabled={busy !== null}
           className="clay-btn-coral flex h-9 w-9 items-center justify-center"
           title="Discard clip"
         >
           <Trash2 className="h-4 w-4" />
-        </button>
+        </motion.button>
       </div>
 
       {clip.instagramPermalink && clip.instagramPermalink.startsWith("https://") ? (
@@ -333,6 +379,7 @@ export function ClipPreviewCard({
           href={clip.instagramPermalink}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={() => playUiSound("click")}
           className="clay-btn-mint flex w-full items-center justify-center gap-2 py-2 text-[11px] font-extrabold"
         >
           <Instagram className="h-3.5 w-3.5" />
@@ -340,8 +387,9 @@ export function ClipPreviewCard({
           <ExternalLink className="h-3 w-3" />
         </a>
       ) : (
-        <button
+        <motion.button
           type="button"
+          whileTap={{ scale: 0.97 }}
           onClick={handlePublishInstagram}
           disabled={busy !== null}
           className={`clay-pill flex w-full items-center justify-center gap-2 py-2 text-[11px] font-bold transition-all disabled:opacity-60 ${
@@ -360,8 +408,8 @@ export function ClipPreviewCard({
             : instagramConfigured
               ? "Post to Instagram Reels"
               : "Connect Instagram Reels (setup needed)"}
-        </button>
+        </motion.button>
       )}
-    </article>
+    </motion.article>
   );
 }
