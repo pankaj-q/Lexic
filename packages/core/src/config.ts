@@ -1,7 +1,56 @@
+import fs from "node:fs";
 import path from "node:path";
 
 export type LLMProviderKind = "gemini" | "groq" | "openai-compat" | "ollama" | "mock";
 export type ASRProviderKind = "groq-whisper" | "mlx-whisper" | "whisper-cpp" | "mock";
+
+let envLoaded = false;
+
+/**
+ * Loads .env / .env.local from cwd or up to 3 parent directories (monorepo root)
+ * without overwriting environment variables already set by the host/cloud runtime.
+ */
+function loadDotEnvIfPresent(): void {
+  if (envLoaded) return;
+  envLoaded = true;
+
+  let dir = process.cwd();
+  const candidates: string[] = [];
+  for (let i = 0; i < 4; i++) {
+    candidates.push(path.join(dir, ".env.local"));
+    candidates.push(path.join(dir, ".env"));
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+
+  for (const file of candidates) {
+    if (!fs.existsSync(file)) continue;
+    let content = "";
+    try {
+      content = fs.readFileSync(file, "utf8");
+    } catch {
+      continue;
+    }
+    for (const rawLine of content.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith("#")) continue;
+      const eq = line.indexOf("=");
+      if (eq <= 0) continue;
+      const key = line.slice(0, eq).trim();
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) continue;
+      if (process.env[key] !== undefined && process.env[key] !== "") continue;
+      let val = line.slice(eq + 1).trim();
+      if (
+        (val.startsWith('"') && val.endsWith('"')) ||
+        (val.startsWith("'") && val.endsWith("'"))
+      ) {
+        val = val.slice(1, -1);
+      }
+      process.env[key] = val;
+    }
+  }
+}
 
 export interface InstagramConfig {
   userId?: string;
@@ -31,6 +80,7 @@ export interface LexicConfig {
 }
 
 export function loadConfigFromEnv(overrides?: Partial<LexicConfig>): LexicConfig {
+  loadDotEnvIfPresent();
   const env = process.env;
   const rawLlm = (overrides?.llm?.provider ?? env.LLM_PROVIDER ?? "").toLowerCase();
   let llmProvider: LLMProviderKind = "gemini";
