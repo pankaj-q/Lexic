@@ -95,6 +95,13 @@ async function runEdit(args: string[]): Promise<void> {
   }
 
   const videoPath = path.resolve(positionals[0]!);
+  if (!fs.existsSync(videoPath) || !fs.statSync(videoPath).isFile()) {
+    throw new Error(`Video file not found: ${videoPath}`);
+  }
+  const refPath = values.ref ? path.resolve(values.ref) : undefined;
+  if (refPath && (!fs.existsSync(refPath) || !fs.statSync(refPath).isFile())) {
+    throw new Error(`Reference video not found: ${refPath}`);
+  }
   const presetId = (["bold-viral", "clean-studio", "warm-podcast"].includes(values.preset)
     ? values.preset
     : "bold-viral") as PresetId;
@@ -122,7 +129,7 @@ async function runEdit(args: string[]): Promise<void> {
   console.log(`\nProcessing: ${videoPath}`);
   const job = await lexic.processVideo({
     videoPath,
-    referenceVideoPath: values.ref ? path.resolve(values.ref) : undefined,
+    referenceVideoPath: refPath,
     prompt: values.prompt,
     presetId,
     language,
@@ -181,6 +188,11 @@ To run the Web Studio locally from source:
 }
 
 async function main(): Promise<void> {
+  process.once("SIGINT", () => {
+    console.log("\nLexic stopped cleanly.");
+    process.exit(130);
+  });
+
   const [command, ...rest] = process.argv.slice(2);
   if (!command || command === "-h" || command === "--help") {
     printHelp();

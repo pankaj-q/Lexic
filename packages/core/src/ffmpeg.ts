@@ -17,6 +17,7 @@ export function runProcess(
 ): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
+    const MAX_STDERR_CHARS = 32_000;
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (d) => {
@@ -24,6 +25,9 @@ export function runProcess(
     });
     child.stderr.on("data", (d) => {
       stderr += String(d);
+      if (stderr.length > MAX_STDERR_CHARS) {
+        stderr = stderr.slice(-MAX_STDERR_CHARS);
+      }
     });
     child.on("error", (err) => reject(err));
     child.on("close", (code) => {
