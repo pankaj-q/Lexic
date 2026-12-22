@@ -7,7 +7,13 @@ let browserClient: SupabaseClient | null = null;
 let cachedConfig: { url: string; anonKey: string } | null = null;
 let loadPromise: Promise<SupabaseClient | null> | null = null;
 
-function createFromConfig(url: string, anonKey: string): SupabaseClient {
+function createFromConfig(rawUrl: string, anonKey: string): SupabaseClient {
+  let url = rawUrl.trim();
+  try {
+    url = new URL(url).origin;
+  } catch {
+    // Keep original if unparseable
+  }
   if (
     !browserClient ||
     cachedConfig?.url !== url ||

@@ -22,3 +22,4 @@ apps/worker/__pycache__
 *.mp3
 *.tgz
 coverage
+launch-video

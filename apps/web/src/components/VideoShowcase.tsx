@@ -347,6 +347,7 @@ export function VideoShowcase({
                     fps={30}
                     initialFrame={15}
                     autoPlay
+                    initiallyMuted
                     loop
                     controls
                     acknowledgeRemotionLicense

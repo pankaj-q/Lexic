@@ -7,7 +7,10 @@ import {
   isRedisRateLimitConfigured,
 } from "@/lib/rateLimit";
 import { getRetentionHours } from "@/lib/retention";
-import { isSupabaseAuthConfigured } from "@/lib/supabase/server";
+import {
+  isSupabaseAuthConfigured,
+  normalizeSupabaseUrl,
+} from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,7 +21,9 @@ export async function GET() {
   return NextResponse.json({
     authEnabled,
     // Public/publishable browser keys only (never exposes service-role secret)
-    supabaseUrl: authEnabled ? process.env.NEXT_PUBLIC_SUPABASE_URL ?? null : null,
+    supabaseUrl: authEnabled
+      ? normalizeSupabaseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL)
+      : null,
     supabaseAnonKey: authEnabled
       ? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? null
       : null,

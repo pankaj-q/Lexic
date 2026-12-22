@@ -147,13 +147,20 @@ export function ClayUploadStudio() {
             }
             throw new Error(pData.error ?? "Cloud upload init failed");
           }
-          const putRes = await fetch(pData.uploadUrl, {
-            method: "PUT",
-            headers: { "Content-Type": f.type || "video/mp4" },
-            body: f,
-          });
+          let putRes: Response;
+          try {
+            putRes = await fetch(pData.uploadUrl, {
+              method: "PUT",
+              headers: { "Content-Type": f.type || "video/mp4" },
+              body: f,
+            });
+          } catch {
+            throw new Error(
+              "Direct cloud upload was blocked by storage CORS policy. Allow s3_put from https://lexic.bpankaj.online in your bucket CORS rules.",
+            );
+          }
           if (!putRes.ok) {
-            throw new Error("Cloud storage upload failed");
+            throw new Error(`Cloud storage upload failed (${putRes.status})`);
           }
           return pData.key;
         };
