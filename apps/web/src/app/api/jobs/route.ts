@@ -10,25 +10,46 @@ import {
   sanitizeFilename,
 } from "@lexic/core";
 import type { LanguageMode, PresetId } from "@lexic/schema";
+import { getLexicForRequest, hasByokKeyInRequest } from "@/lib/byok";
 import { serializeJobForWeb } from "@/lib/clipResponse";
-import { checkRateLimit } from "@/lib/rateLimit";
-import { getLexic } from "@/lib/server";
+import {
+  getStyleForOwner,
+  listJobsForOwner,
+  syncJobToDb,
+} from "@/lib/dataRepo";
+import { downloadR2ToFile, isR2Configured } from "@/lib/r2";
+import { checkDailyJobQuota, checkRateLimit } from "@/lib/rateLimit";
+import { cleanupExpiredJobs } from "@/lib/retention";
+import { resolveOwnerId } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const MAX_RAW_VIDEO_BYTES = 500 * 1024 * 1024; // 500 MB
-const MAX_REF_VIDEO_BYTES = 150 * 1024 * 1024; // 150 MB
+const MAX_RAW_VIDEO_BYTES = 500 * 1024 * 1024;
+const MAX_REF_VIDEO_BYTES = 150 * 1024 * 1024;
 const MAX_PROMPT_CHARS = 1000;
 
 export async function GET() {
-  const lexic = getLexic();
-  const jobs = await lexic.store.listJobs();
+  void cleanupExpiredJobs();
+  const owner = await resolveOwnerId();
+  if (!owner.ok) {
+    return NextResponse.json({ jobs: [] });
+  }
+  const jobs = await listJobsForOwner(owner.ownerId);
   return NextResponse.json({ jobs: jobs.map(serializeJobForWeb) });
 }
 
 export async function POST(req: Request) {
-  const limit = checkRateLimit(req, "jobs:create", 10, 60_000);
+  void cleanupExpiredJobs();
+  const owner = await resolveOwnerId();
+  if (!owner.ok) {
+    return NextResponse.json(
+      { error: "Please sign in to create shorts." },
+      { status: 401 },
+    );
+  }
+
+  const limit = await checkRateLimit(req, "jobs:create", 10, 60_000);
   if (!limit.ok) {
     return NextResponse.json(
       { error: "Too many uploads. Please wait a moment and try again." },
@@ -36,83 +57,145 @@ export async function POST(req: Request) {
     );
   }
 
-  try {
-    const form = await req.formData();
-    const file = form.get("video");
-    if (!(file instanceof File)) {
+  const usingByok = hasByokKeyInRequest(req);
+  if (!usingByok) {
+    const quota = await checkDailyJobQuota(owner.ownerId);
+    if (!quota.ok) {
       return NextResponse.json(
-        { error: "Please upload a video file." },
-        { status: 400 },
+        {
+          error: `Daily free limit reached (${quota.limit} videos/day). Add your own free Gemini/Groq key via the Keys button to continue unlimited!`,
+        },
+        { status: 429 },
       );
     }
+  }
 
-    assertAllowedExtension(file.name, "video");
-    assertWithinSize(file.size, MAX_RAW_VIDEO_BYTES, "Video file");
-
-    const refFile = form.get("referenceVideo");
-    if (refFile instanceof File && refFile.size > 0) {
-      assertAllowedExtension(refFile.name, "video");
-      assertWithinSize(refFile.size, MAX_REF_VIDEO_BYTES, "Reference video");
-    }
-
-    const customStyleIdRaw = String(form.get("customStyleId") ?? "").trim();
-    const customStyleId = customStyleIdRaw
-      ? assertSafeId(customStyleIdRaw, "customStyleId")
-      : "";
-
-    const prompt = String(form.get("prompt") ?? "").trim().slice(0, MAX_PROMPT_CHARS);
-    const rawPreset = String(form.get("presetId") ?? "bold-viral");
-    const presetId: PresetId =
-      rawPreset === "clean-studio" || rawPreset === "warm-podcast"
-        ? rawPreset
-        : "bold-viral";
-
-    const rawLang = String(form.get("language") ?? "auto");
-    const language: LanguageMode =
-      rawLang === "en" || rawLang === "hi" || rawLang === "hinglish"
-        ? rawLang
-        : "auto";
-
-    const clipCountTarget = Math.min(
-      6,
-      Math.max(1, Number(form.get("clipCount") ?? 3) || 3),
-    );
-
-    const lexic = getLexic();
+  try {
+    const lexic = getLexicForRequest(req);
     const jobId = `job_${crypto.randomBytes(6).toString("hex")}`;
     const uploadsDir = resolvePathWithin(lexic.config.dataDir, "uploads", jobId);
     await fs.mkdir(uploadsDir, { recursive: true });
 
-    const safeName = sanitizeFilename(file.name, "input.mp4");
-    const videoPath = resolvePathWithin(uploadsDir, safeName);
-    await fs.writeFile(videoPath, Buffer.from(await file.arrayBuffer()));
-
+    let sourceFileName = "input.mp4";
+    let videoPath = "";
     let referenceVideoPath: string | undefined;
     let referenceFileName: string | undefined;
-    if (refFile instanceof File && refFile.size > 0) {
-      const safeRef = sanitizeFilename(refFile.name, "reference.mp4");
-      referenceVideoPath = resolvePathWithin(uploadsDir, `ref_${safeRef}`);
-      referenceFileName = path.basename(refFile.name);
-      await fs.writeFile(
-        referenceVideoPath,
-        Buffer.from(await refFile.arrayBuffer()),
-      );
+    let r2VideoKey: string | undefined;
+    let r2RefKey: string | undefined;
+    let prompt = "";
+    let rawPreset = "bold-viral";
+    let rawLang = "auto";
+    let rawClipCount = 3;
+    let customStyleIdRaw = "";
+
+    const contentType = req.headers.get("content-type") ?? "";
+
+    if (contentType.includes("application/json")) {
+      // Direct Cloudflare R2 presigned upload completion path
+      const body = (await req.json()) as {
+        r2VideoKey?: string;
+        r2RefKey?: string;
+        sourceFileName?: string;
+        referenceFileName?: string;
+        prompt?: string;
+        presetId?: string;
+        language?: string;
+        clipCount?: number;
+        customStyleId?: string;
+      };
+      if (!isR2Configured() || !body.r2VideoKey) {
+        return NextResponse.json({ error: "Missing R2 upload key." }, { status: 400 });
+      }
+      const expectedPrefix = `uploads/${owner.ownerId}/`;
+      if (!body.r2VideoKey.startsWith(expectedPrefix)) {
+        return NextResponse.json({ error: "Invalid R2 object scope." }, { status: 403 });
+      }
+      r2VideoKey = body.r2VideoKey;
+      sourceFileName = path.basename(body.sourceFileName || "input.mp4");
+      assertAllowedExtension(sourceFileName, "video");
+      videoPath = resolvePathWithin(uploadsDir, sanitizeFilename(sourceFileName, "input.mp4"));
+      await downloadR2ToFile(r2VideoKey, videoPath);
+
+      if (body.r2RefKey) {
+        if (!body.r2RefKey.startsWith(expectedPrefix)) {
+          return NextResponse.json({ error: "Invalid R2 reference scope." }, { status: 403 });
+        }
+        r2RefKey = body.r2RefKey;
+        referenceFileName = path.basename(body.referenceFileName || "reference.mp4");
+        assertAllowedExtension(referenceFileName, "video");
+        referenceVideoPath = resolvePathWithin(
+          uploadsDir,
+          `ref_${sanitizeFilename(referenceFileName, "reference.mp4")}`,
+        );
+        await downloadR2ToFile(r2RefKey, referenceVideoPath);
+      }
+
+      prompt = String(body.prompt ?? "").trim().slice(0, MAX_PROMPT_CHARS);
+      rawPreset = String(body.presetId ?? "bold-viral");
+      rawLang = String(body.language ?? "auto");
+      rawClipCount = Number(body.clipCount ?? 3) || 3;
+      customStyleIdRaw = String(body.customStyleId ?? "").trim();
+    } else {
+      // Standard local multipart upload path
+      const form = await req.formData();
+      const file = form.get("video");
+      if (!(file instanceof File)) {
+        return NextResponse.json({ error: "Please upload a video file." }, { status: 400 });
+      }
+
+      assertAllowedExtension(file.name, "video");
+      assertWithinSize(file.size, MAX_RAW_VIDEO_BYTES, "Video file");
+      sourceFileName = path.basename(file.name);
+      videoPath = resolvePathWithin(uploadsDir, sanitizeFilename(file.name, "input.mp4"));
+      await fs.writeFile(videoPath, Buffer.from(await file.arrayBuffer()));
+
+      const refFile = form.get("referenceVideo");
+      if (refFile instanceof File && refFile.size > 0) {
+        assertAllowedExtension(refFile.name, "video");
+        assertWithinSize(refFile.size, MAX_REF_VIDEO_BYTES, "Reference video");
+        referenceFileName = path.basename(refFile.name);
+        referenceVideoPath = resolvePathWithin(
+          uploadsDir,
+          `ref_${sanitizeFilename(refFile.name, "reference.mp4")}`,
+        );
+        await fs.writeFile(referenceVideoPath, Buffer.from(await refFile.arrayBuffer()));
+      }
+
+      prompt = String(form.get("prompt") ?? "").trim().slice(0, MAX_PROMPT_CHARS);
+      rawPreset = String(form.get("presetId") ?? "bold-viral");
+      rawLang = String(form.get("language") ?? "auto");
+      rawClipCount = Number(form.get("clipCount") ?? 3) || 3;
+      customStyleIdRaw = String(form.get("customStyleId") ?? "").trim();
     }
+
+    const customStyleId = customStyleIdRaw
+      ? assertSafeId(customStyleIdRaw, "customStyleId")
+      : "";
+    const presetId: PresetId =
+      rawPreset === "clean-studio" || rawPreset === "warm-podcast"
+        ? rawPreset
+        : "bold-viral";
+    const language: LanguageMode =
+      rawLang === "en" || rawLang === "hi" || rawLang === "hinglish"
+        ? rawLang
+        : "auto";
+    const clipCountTarget = Math.min(6, Math.max(1, rawClipCount));
 
     const customBlueprint =
       !referenceVideoPath && customStyleId
-        ? (await lexic.store.getStyle(customStyleId)) ?? undefined
+        ? (await getStyleForOwner(customStyleId, owner.ownerId)) ?? undefined
         : undefined;
 
     const now = new Date().toISOString();
-    await lexic.store.saveJob({
+    const initialJob = {
       id: jobId,
+      ownerId: owner.ownerId,
       createdAt: now,
       updatedAt: now,
-      stage: "queued",
+      stage: "queued" as const,
       progress: 5,
       message: "Queued for processing…",
-      sourceFileName: path.basename(file.name),
+      sourceFileName,
       sourceVideoPath: videoPath,
       sourceDurationMs: 0,
       prompt,
@@ -123,13 +206,15 @@ export async function POST(req: Request) {
       language,
       clipCountTarget,
       clips: [],
-    });
+    };
+    await lexic.store.saveJob(initialJob);
+    await syncJobToDb(initialJob, owner.ownerId, { r2VideoKey, r2RefKey });
 
     void lexic
       .processVideo({
         jobId,
         videoPath,
-        sourceFileName: path.basename(file.name),
+        sourceFileName,
         referenceVideoPath,
         referenceFileName,
         customBlueprint,
@@ -137,7 +222,19 @@ export async function POST(req: Request) {
         presetId,
         language,
         clipCountTarget,
+        onProgress: (j) => {
+          void syncJobToDb({ ...j, ownerId: owner.ownerId }, owner.ownerId, {
+            r2VideoKey,
+            r2RefKey,
+          });
+        },
       })
+      .then((doneJob) =>
+        syncJobToDb({ ...doneJob, ownerId: owner.ownerId }, owner.ownerId, {
+          r2VideoKey,
+          r2RefKey,
+        }),
+      )
       .catch((err) => {
         console.error(`Lexic job ${jobId} failed:`, err);
       });

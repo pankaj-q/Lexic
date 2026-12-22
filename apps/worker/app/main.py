@@ -15,7 +15,13 @@ ALLOWED_AUDIO_EXTS = {".webm", ".ogg", ".wav", ".mp3", ".m4a"}
 
 def verify_worker_key(x_worker_key: Optional[str] = Header(default=None)) -> None:
     expected = os.getenv("WORKER_API_KEY", "").strip()
+    is_prod = os.getenv("LEXIC_ENV", "").strip().lower() == "production"
     if not expected:
+        if is_prod:
+            raise HTTPException(
+                status_code=503,
+                detail="Worker locked down: WORKER_API_KEY must be set in production.",
+            )
         return
     if not x_worker_key or not hmac.compare_digest(x_worker_key, expected):
         raise HTTPException(status_code=401, detail="Unauthorized worker request.")
@@ -24,6 +30,12 @@ def verify_worker_key(x_worker_key: Optional[str] = Header(default=None)) -> Non
 def resolve_allowed_video(raw_path: str) -> Path:
     candidate = Path(raw_path).expanduser().resolve()
     allowed_root = os.getenv("LEXIC_ALLOWED_MEDIA_DIR", "").strip()
+    is_prod = os.getenv("LEXIC_ENV", "").strip().lower() == "production"
+    if is_prod and not allowed_root:
+        raise HTTPException(
+            status_code=503,
+            detail="Worker locked down: LEXIC_ALLOWED_MEDIA_DIR must be set in production.",
+        )
     if allowed_root:
         root = Path(allowed_root).expanduser().resolve()
         if candidate != root and root not in candidate.parents:

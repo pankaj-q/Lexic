@@ -330,7 +330,8 @@ export function VideoShowcase({
 
                 <div
                   onClick={() => playUiSound("click")}
-                  className="overflow-hidden rounded-[22px] bg-[#1a1a2e] shadow-[inset_0_4px_12px_rgba(0,0,0,0.28)]"
+                  className="relative overflow-hidden rounded-[22px] bg-[#1e1d36] shadow-[inset_0_4px_12px_rgba(0,0,0,0.28)]"
+                  style={{ aspectRatio: "9 / 16" }}
                 >
                   <Player
                     component={ShortClip as unknown as React.FC<Record<string, unknown>>}
@@ -344,10 +345,12 @@ export function VideoShowcase({
                     compositionWidth={1080}
                     compositionHeight={1920}
                     fps={30}
+                    initialFrame={15}
                     autoPlay
                     loop
                     controls
-                    style={{ width: "100%", aspectRatio: "9 / 16" }}
+                    acknowledgeRemotionLicense
+                    style={{ width: "100%", height: "100%" }}
                   />
                 </div>
 

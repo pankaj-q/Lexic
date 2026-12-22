@@ -1,9 +1,13 @@
 """
-Deploy Lexic's optional Python CV/ASR worker on Modal (scales to zero when idle).
+Deploy Lexic's locked-down Python CV/ASR worker on Modal (scales to zero when idle).
 
-Setup:
-  pip install modal
-  modal setup
+One-time secret setup:
+  modal secret create lexic-worker-secrets \
+    LEXIC_ENV=production \
+    WORKER_API_KEY="$(openssl rand -hex 32)" \
+    LEXIC_ALLOWED_MEDIA_DIR=/tmp/lexic-media
+
+Deploy:
   modal deploy apps/worker/modal_app.py
 """
 
@@ -27,7 +31,12 @@ image = (
 app = modal.App("lexic-worker", image=image)
 
 
-@app.function(cpu=2, memory=4096, timeout=300)
+@app.function(
+    cpu=2,
+    memory=4096,
+    timeout=300,
+    secrets=[modal.Secret.from_name("lexic-worker-secrets")],
+)
 @modal.asgi_app()
 def fastapi_app():
     from app.main import app as web_app

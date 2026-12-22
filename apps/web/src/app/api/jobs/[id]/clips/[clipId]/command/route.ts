@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
+import { getLexicForRequest } from "@/lib/byok";
 import { serializeClipForWeb } from "@/lib/clipResponse";
 import { checkRateLimit } from "@/lib/rateLimit";
-import { getLexic } from "@/lib/server";
+import { resolveOwnerId } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,7 +13,12 @@ export async function POST(
   req: Request,
   context: { params: Promise<{ id: string; clipId: string }> },
 ) {
-  const limit = checkRateLimit(req, "clips:command", 30, 60_000);
+  const owner = await resolveOwnerId();
+  if (!owner.ok) {
+    return NextResponse.json({ error: "Please sign in first." }, { status: 401 });
+  }
+
+  const limit = await checkRateLimit(req, "clips:command", 30, 60_000);
   if (!limit.ok) {
     return NextResponse.json(
       { error: "Too many edit commands. Please wait a moment." },
@@ -37,7 +43,7 @@ export async function POST(
       );
     }
 
-    const lexic = getLexic();
+    const lexic = getLexicForRequest(req);
     const { clip, patch } = await lexic.applyCommand(id, clipId, command);
     return NextResponse.json({ clip: serializeClipForWeb(id, clip), patch });
   } catch (err) {

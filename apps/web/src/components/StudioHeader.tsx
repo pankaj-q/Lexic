@@ -5,6 +5,8 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { Film, Home, Terminal } from "lucide-react";
 import { playUiSound } from "@/lib/sounds";
+import { AuthButton } from "./AuthButton";
+import { ByokButton } from "./ByokButton";
 import { CLAY_SPRING } from "./ClayMotion";
 import { LexicLogo } from "./LexicLogo";
 import { SoundToggle } from "./SoundToggle";
@@ -67,7 +69,11 @@ export function StudioHeader() {
         })}
       </nav>
 
-      <SoundToggle />
+      <div className="flex items-center gap-2">
+        <ByokButton />
+        <AuthButton />
+        <SoundToggle />
+      </div>
     </header>
   );
 }

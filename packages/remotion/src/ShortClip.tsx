@@ -88,16 +88,36 @@ export const ShortClip: React.FC<ShortClipProps> = ({
           <AbsoluteFill
             style={{
               background:
-                "linear-gradient(155deg, #27294A 0%, #16182B 52%, #1D293A 100%)",
+                clip.blueprint.id === "warm-podcast"
+                  ? "radial-gradient(circle at 50% 28%, #6d4633 0%, #2c1c16 58%, #160e0b 100%)"
+                  : clip.blueprint.id === "clean-studio"
+                    ? "radial-gradient(circle at 50% 28%, #2e4b70 0%, #162439 58%, #0d1522 100%)"
+                    : "radial-gradient(circle at 50% 28%, #4d3f99 0%, #1f1a3d 58%, #110e24 100%)",
               display: "flex",
               alignItems: "center",
-              justifyContent: "center",
-              color: "rgba(255,255,255,0.65)",
-              fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
-              fontSize: 34,
+              justifyContent: "flex-start",
+              paddingTop: 220,
             }}
           >
-            Preview Video Loading…
+            <div
+              style={{
+                width: 280,
+                height: 280,
+                borderRadius: 999,
+                background: "rgba(255,255,255,0.08)",
+                border: "2px solid rgba(255,255,255,0.14)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                color: "rgba(255,255,255,0.55)",
+                fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
+                fontWeight: 700,
+                fontSize: 42,
+                letterSpacing: "0.06em",
+              }}
+            >
+              9:16
+            </div>
           </AbsoluteFill>
         )}
       </AbsoluteFill>

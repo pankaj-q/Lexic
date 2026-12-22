@@ -1,15 +1,21 @@
 import { NextResponse } from "next/server";
 import { assertAllowedExtension, assertWithinSize } from "@lexic/core";
+import { getLexicForRequest } from "@/lib/byok";
 import { checkRateLimit } from "@/lib/rateLimit";
-import { getLexic } from "@/lib/server";
+import { resolveOwnerId } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const MAX_VOICE_BYTES = 15 * 1024 * 1024; // 15 MB
+const MAX_VOICE_BYTES = 15 * 1024 * 1024;
 
 export async function POST(req: Request) {
-  const limit = checkRateLimit(req, "voice:transcribe", 20, 60_000);
+  const owner = await resolveOwnerId();
+  if (!owner.ok) {
+    return NextResponse.json({ error: "Please sign in first." }, { status: 401 });
+  }
+
+  const limit = await checkRateLimit(req, "voice:transcribe", 20, 60_000);
   if (!limit.ok) {
     return NextResponse.json(
       { error: "Too many voice requests. Please slow down." },
@@ -21,10 +27,7 @@ export async function POST(req: Request) {
     const form = await req.formData();
     const audio = form.get("audio");
     if (!(audio instanceof File)) {
-      return NextResponse.json(
-        { error: "No audio clip received." },
-        { status: 400 },
-      );
+      return NextResponse.json({ error: "No audio clip received." }, { status: 400 });
     }
 
     const fileName = audio.name || "command.webm";
@@ -32,7 +35,7 @@ export async function POST(req: Request) {
     assertWithinSize(audio.size, MAX_VOICE_BYTES, "Voice audio");
 
     const buffer = Buffer.from(await audio.arrayBuffer());
-    const lexic = getLexic();
+    const lexic = getLexicForRequest(req);
     const result = await lexic.transcribeVoiceCommand({
       buffer,
       fileName,
@@ -43,9 +46,6 @@ export async function POST(req: Request) {
   } catch (err) {
     const message = err instanceof Error ? err.message : "Voice transcription failed";
     const isValidation = /unsupported|exceeds|empty/i.test(message);
-    return NextResponse.json(
-      { error: message },
-      { status: isValidation ? 400 : 500 },
-    );
+    return NextResponse.json({ error: message }, { status: isValidation ? 400 : 500 });
   }
 }

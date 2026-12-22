@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { Loader2, Mic, Square } from "lucide-react";
+import { buildByokHeaders } from "@/lib/byokClient";
 import { playUiSound } from "@/lib/sounds";
 
 interface VoiceCommandButtonProps {
@@ -53,7 +54,11 @@ export function VoiceCommandButton({
         try {
           const form = new FormData();
           form.append("audio", blob, "command.webm");
-          const res = await fetch("/api/voice-command", { method: "POST", body: form });
+          const res = await fetch("/api/voice-command", {
+            method: "POST",
+            headers: buildByokHeaders(),
+            body: form,
+          });
           const data = (await res.json()) as { text?: string; error?: string };
           if (!res.ok || !data.text) {
             throw new Error(data.error ?? "Could not transcribe voice command.");

@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { serializeClipForWeb } from "@/lib/clipResponse";
+import { getJobForOwner, syncJobToDb } from "@/lib/dataRepo";
 import { checkRateLimit } from "@/lib/rateLimit";
 import { getLexic, getRemotionEntryPath } from "@/lib/server";
+import { resolveOwnerId } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,7 +12,11 @@ export async function POST(
   req: Request,
   context: { params: Promise<{ id: string; clipId: string }> },
 ) {
-  const limit = checkRateLimit(req, "clips:publish", 5, 60_000);
+  const owner = await resolveOwnerId();
+  if (!owner.ok) {
+    return NextResponse.json({ error: "Please sign in first." }, { status: 401 });
+  }
+  const limit = await checkRateLimit(req, "clips:publish", 5, 60_000);
   if (!limit.ok) {
     return NextResponse.json(
       { error: "Too many publish requests. Please wait a minute." },
@@ -37,7 +43,7 @@ export async function POST(
       );
     }
 
-    const job = await lexic.store.getJob(id);
+    const job = await getJobForOwner(id, owner.ownerId);
     const existing = job?.clips.find((c) => c.clipId === clipId);
     if (!existing) {
       return NextResponse.json({ error: "Clip not found." }, { status: 404 });
@@ -64,11 +70,12 @@ export async function POST(
       );
     }
 
-    const { clip, result } = await lexic.publishClipToInstagram(id, clipId, {
+    const { job: updatedJob, clip, result } = await lexic.publishClipToInstagram(id, clipId, {
       videoUrl,
       caption: body.caption,
       shareToFeed: body.shareToFeed,
     });
+    await syncJobToDb(updatedJob, owner.ownerId);
 
     return NextResponse.json({
       clip: serializeClipForWeb(id, clip),

@@ -15,6 +15,7 @@ import {
   Send,
   Trash2,
 } from "lucide-react";
+import { buildByokHeaders } from "@/lib/byokClient";
 import { playUiSound } from "@/lib/sounds";
 import { CLAY_SPRING } from "./ClayMotion";
 import { VoiceCommandButton } from "./VoiceCommandButton";
@@ -54,7 +55,7 @@ export function ClipPreviewCard({
         `/api/jobs/${jobId}/clips/${clip.clipId}/command`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...buildByokHeaders() },
           body: JSON.stringify({ command: command.trim() }),
         },
       );

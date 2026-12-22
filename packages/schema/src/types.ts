@@ -277,6 +277,7 @@ export type JobStage = z.infer<typeof JobStageSchema>;
 
 export const JobRecordSchema = z.object({
   id: z.string().min(1),
+  ownerId: z.string().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
   stage: JobStageSchema,

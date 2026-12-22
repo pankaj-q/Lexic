@@ -20,6 +20,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import { buildByokHeaders } from "@/lib/byokClient";
 import { playUiSound } from "@/lib/sounds";
 import { CLAY_SPRING, ClayReveal } from "./ClayMotion";
 import { VideoShowcase } from "./VideoShowcase";
@@ -53,6 +54,9 @@ export function ClayUploadStudio() {
   const [refFile, setRefFile] = useState<File | null>(null);
   const [savedStyles, setSavedStyles] = useState<StyleBlueprint[]>([]);
   const [customStyleId, setCustomStyleId] = useState<string>("");
+  const [r2Enabled, setR2Enabled] = useState(false);
+  const [retentionHours, setRetentionHours] = useState(24);
+  const [uploadStatus, setUploadStatus] = useState<string>("");
   const [dragging, setDragging] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [presetId, setPresetId] = useState<PresetId>("bold-viral");
@@ -67,6 +71,15 @@ export function ClayUploadStudio() {
       .then((r) => r.json())
       .then((d: { styles?: StyleBlueprint[] }) => {
         if (Array.isArray(d.styles)) setSavedStyles(d.styles);
+      })
+      .catch(() => undefined);
+    void fetch("/api/runtime-config")
+      .then((r) => r.json())
+      .then((d: { r2Enabled?: boolean; retentionHours?: number }) => {
+        setR2Enabled(Boolean(d.r2Enabled));
+        if (typeof d.retentionHours === "number") {
+          setRetentionHours(d.retentionHours);
+        }
       })
       .catch(() => undefined);
   }, []);
@@ -95,16 +108,78 @@ export function ClayUploadStudio() {
     setError(null);
 
     try {
-      const form = new FormData();
-      form.append("video", file);
-      if (refFile) form.append("referenceVideo", refFile);
-      if (!refFile && customStyleId) form.append("customStyleId", customStyleId);
-      form.append("prompt", prompt);
-      form.append("presetId", presetId);
-      form.append("language", language);
-      form.append("clipCount", String(clipCount));
+      const byokHeaders = buildByokHeaders();
+      let res: Response;
 
-      const res = await fetch("/api/jobs", { method: "POST", body: form });
+      if (r2Enabled) {
+        // Direct presigned Cloudflare R2 upload (zero Next.js RAM buffering)
+        setUploadStatus("Uploading to cloud…");
+        const uploadOne = async (f: File, kind: "video" | "reference") => {
+          const pRes = await fetch("/api/uploads/presign", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              fileName: f.name,
+              contentType: f.type || "video/mp4",
+              sizeBytes: f.size,
+              kind,
+            }),
+          });
+          const pData = (await pRes.json()) as {
+            key?: string;
+            uploadUrl?: string;
+            error?: string;
+          };
+          if (!pRes.ok || !pData.key || !pData.uploadUrl) {
+            throw new Error(pData.error ?? "Cloud upload init failed");
+          }
+          const putRes = await fetch(pData.uploadUrl, {
+            method: "PUT",
+            headers: { "Content-Type": f.type || "video/mp4" },
+            body: f,
+          });
+          if (!putRes.ok) {
+            throw new Error("Cloud storage upload failed");
+          }
+          return pData.key;
+        };
+
+        const r2VideoKey = await uploadOne(file, "video");
+        const r2RefKey = refFile ? await uploadOne(refFile, "reference") : undefined;
+        setUploadStatus("Starting AI edit…");
+        res = await fetch("/api/jobs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...byokHeaders },
+          body: JSON.stringify({
+            r2VideoKey,
+            r2RefKey,
+            sourceFileName: file.name,
+            referenceFileName: refFile?.name,
+            customStyleId: !refFile && customStyleId ? customStyleId : undefined,
+            prompt,
+            presetId,
+            language,
+            clipCount,
+          }),
+        });
+      } else {
+        setUploadStatus("Uploading…");
+        const form = new FormData();
+        form.append("video", file);
+        if (refFile) form.append("referenceVideo", refFile);
+        if (!refFile && customStyleId) form.append("customStyleId", customStyleId);
+        form.append("prompt", prompt);
+        form.append("presetId", presetId);
+        form.append("language", language);
+        form.append("clipCount", String(clipCount));
+
+        res = await fetch("/api/jobs", {
+          method: "POST",
+          headers: byokHeaders,
+          body: form,
+        });
+      }
+
       const data = (await res.json()) as { id?: string; error?: string };
       if (!res.ok || !data.id) {
         throw new Error(data.error ?? "Upload failed");
@@ -114,6 +189,7 @@ export function ClayUploadStudio() {
       playUiSound("error");
       setError(err instanceof Error ? err.message : "Something went wrong");
       setSubmitting(false);
+      setUploadStatus("");
     }
   }
 
@@ -139,7 +215,7 @@ export function ClayUploadStudio() {
         <form
           id="studio"
           onSubmit={onSubmit}
-          className="clay-lavender scroll-mt-8 space-y-6 rounded-[36px] p-5 sm:p-8"
+          className="clay-lavender scroll-mt-8 space-y-6 overflow-hidden rounded-[32px] p-4 sm:rounded-[36px] sm:p-8"
         >
           {/* Top Status Row matching mockup pills */}
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -233,6 +309,7 @@ export function ClayUploadStudio() {
                   </p>
                   <p className="text-xs font-semibold text-[#68668a]">
                     MP4, MOV, MKV or WEBM · Up to 500 MB
+                    {retentionHours > 0 ? ` · Auto-deleted after ${retentionHours}h` : ""}
                   </p>
                 </motion.div>
               )}
@@ -272,7 +349,7 @@ export function ClayUploadStudio() {
                     playUiSound("click");
                     setPrompt(cmd);
                   }}
-                  className="clay-white rounded-full px-3.5 py-1.5 text-[11px] font-bold text-[#25234a]"
+                  className="clay-white max-w-full truncate rounded-full px-3.5 py-1.5 text-[11px] font-bold text-[#25234a]"
                 >
                   {cmd}
                 </motion.button>
@@ -417,7 +494,7 @@ export function ClayUploadStudio() {
           {/* Bottom Controls + Coral "Create Shorts" Button (Confirm style!) */}
           <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="clay-dock inline-flex items-center gap-1 rounded-full p-1">
+              <div className="clay-dock inline-flex max-w-full flex-wrap items-center gap-1 rounded-full p-1">
                 {LANG_OPTIONS.map((opt) => {
                   const active = language === opt.id;
                   return (
@@ -470,7 +547,7 @@ export function ClayUploadStudio() {
               transition={CLAY_SPRING}
               className="clay-coral h-12 w-full rounded-full px-9 text-base font-extrabold tracking-tight disabled:opacity-60 sm:w-auto"
             >
-              {submitting ? "Uploading…" : "Create Shorts"}
+              {submitting ? uploadStatus || "Uploading…" : "Create Shorts"}
             </motion.button>
           </div>
 

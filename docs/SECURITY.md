@@ -12,9 +12,10 @@
 | **Unauthenticated Worker Abuse** | Optional constant-time (`hmac.compare_digest`) `X-Worker-Key` header check on all processing endpoints. | `apps/worker/app/main.py`, `packages/core/src/*` |
 | **Atomic Write Collisions** | Temp filenames use `crypto.randomUUID()` instead of `Date.now()`. | `packages/core/src/store.ts` |
 
-## Required Before Public Multi-User Launch
+## Public Multi-User Launch Controls (Implemented)
 
-1. **User Authentication & Authorization** — Add Clerk / Auth.js / Supabase Auth and scope jobs & styles per `userId` (Phase 1–4 are single-workspace local/personal by default).
-2. **Distributed Rate Limiting** — Replace the in-memory `rateLimit.ts` map with **Upstash Redis** for multi-instance Vercel/Render deployments.
-3. **Direct Signed Cloud Uploads** — Upload large raw videos straight to **Cloudflare R2** via presigned URLs instead of buffering through Next.js API memory.
-4. **Always Set `WORKER_API_KEY` + `LEXIC_ALLOWED_MEDIA_DIR`** when deploying `apps/worker` publicly on Modal/RunPod.
+1. **User Authentication & Postgres RLS** — `supabase/schema.sql`, `apps/web/src/lib/supabase/`, `dataRepo.ts`, and `AuthButton.tsx`. Every `/api/jobs/**` & `/api/styles` route enforces `resolveOwnerId()` and scopes data strictly to `user_id` when Supabase env vars are set.
+2. **Distributed Rate Limiting & Daily AI Quota** — `apps/web/src/lib/rateLimit.ts` uses **Upstash Redis REST API** (with automatic in-memory fallback locally) and enforces `LEXIC_DAILY_JOB_LIMIT` per user/day on shared AI keys.
+3. **BYOK (Bring Your Own Key)** — `apps/web/src/components/ByokButton.tsx` & `apps/web/src/lib/byok.ts` let visitors pass their own free Gemini/Groq/OpenRouter keys strictly in browser memory (`sessionStorage` default) and request headers — never saved to DB or logged.
+4. **Direct Signed Cloudflare R2 Uploads** — `apps/web/src/lib/r2.ts` & `POST /api/uploads/presign` upload raw videos directly from browser to R2 (zero Next.js RAM buffering).
+5. **Cloud Worker Lockdown** — `apps/worker/app/main.py` **fails closed (`503`)** in production (`LEXIC_ENV=production`) unless both `WORKER_API_KEY` and `LEXIC_ALLOWED_MEDIA_DIR` are set; `apps/worker/modal_app.py` attaches `modal.Secret.from_name("lexic-worker-secrets")`.

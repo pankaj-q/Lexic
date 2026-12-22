@@ -4,7 +4,9 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { NextResponse } from "next/server";
 import { resolvePathWithin } from "@lexic/core";
+import { getJobForOwner } from "@/lib/dataRepo";
 import { getLexic } from "@/lib/server";
+import { resolveOwnerId } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,11 +23,15 @@ export async function GET(
   req: Request,
   context: { params: Promise<{ id: string }> },
 ) {
+  const owner = await resolveOwnerId();
+  if (!owner.ok) {
+    return NextResponse.json({ error: "Please sign in first." }, { status: 401 });
+  }
   const { id } = await context.params;
   const lexic = getLexic();
   let job;
   try {
-    job = await lexic.store.getJob(id);
+    job = await getJobForOwner(id, owner.ownerId);
   } catch {
     return NextResponse.json({ error: "Invalid job id" }, { status: 400 });
   }
