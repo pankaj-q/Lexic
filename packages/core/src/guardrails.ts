@@ -153,8 +153,21 @@ export function applyEDLPatch(
 
   if (typeof patch.sfxEnabled === "boolean") {
     next.blueprint.audio.enableSfx = patch.sfxEnabled;
-    next.sfxEvents = patch.sfxEnabled
-      ? planSfxEvents(next.zoomEvents, next.blueprint)
+  }
+  if (typeof patch.wordSfxEnabled === "boolean") {
+    next.blueprint.audio.enableWordSfx = patch.wordSfxEnabled;
+    if (patch.wordSfxEnabled) next.blueprint.audio.enableSfx = true;
+  }
+  if (typeof patch.sfxGainDb === "number") {
+    next.blueprint.audio.sfxGainDb = Math.max(-30, Math.min(-8, patch.sfxGainDb));
+  }
+  if (
+    typeof patch.sfxEnabled === "boolean" ||
+    typeof patch.wordSfxEnabled === "boolean" ||
+    typeof patch.sfxGainDb === "number"
+  ) {
+    next.sfxEvents = next.blueprint.audio.enableSfx
+      ? planSfxEvents(next.zoomEvents, next.blueprint, next.captionWords)
       : [];
   }
 
@@ -174,7 +187,7 @@ export function applyEDLPatch(
       minCooldownMs: next.blueprint.camera.minCooldownMs,
     });
     next.sfxEvents = next.blueprint.audio.enableSfx
-      ? planSfxEvents(next.zoomEvents, next.blueprint)
+      ? planSfxEvents(next.zoomEvents, next.blueprint, next.captionWords)
       : [];
   }
 

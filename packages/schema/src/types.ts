@@ -36,7 +36,14 @@ export const ReframeModeSchema = z.enum([
 ]);
 export type ReframeMode = z.infer<typeof ReframeModeSchema>;
 
-export const SfxTypeSchema = z.enum(["whoosh", "pop", "chime"]);
+export const SfxTypeSchema = z.enum([
+  "whoosh",
+  "pop",
+  "chime",
+  "click",
+  "tick",
+  "blip",
+]);
 export type SfxType = z.infer<typeof SfxTypeSchema>;
 
 export const ReframeKeyframeSchema = z.object({
@@ -116,6 +123,7 @@ export const StyleBlueprintSchema = z.object({
     targetLufs: z.number().min(-24).max(-9).default(-14),
     normalize: z.boolean().default(true),
     enableSfx: z.boolean().default(true),
+    enableWordSfx: z.boolean().default(true),
     sfxGainDb: z.number().min(-30).max(-4).default(-14),
   }),
 });
@@ -249,6 +257,8 @@ export const EDLPatchSchema = z.object({
   reframeMode: ReframeModeSchema.optional(),
   tightenSilence: z.boolean().optional(),
   sfxEnabled: z.boolean().optional(),
+  wordSfxEnabled: z.boolean().optional(),
+  sfxGainDb: z.number().min(-30).max(-8).optional(),
   color: z
     .object({
       preset: ColorPresetSchema.optional(),

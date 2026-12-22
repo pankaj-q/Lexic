@@ -23,6 +23,7 @@ import {
 import { buildByokHeaders } from "@/lib/byokClient";
 import { playUiSound } from "@/lib/sounds";
 import { CLAY_SPRING, ClayReveal } from "./ClayMotion";
+import { CommandGuide } from "./CommandGuide";
 import { VideoShowcase } from "./VideoShowcase";
 import { VoiceCommandButton } from "./VoiceCommandButton";
 
@@ -221,6 +222,12 @@ export function ClayUploadStudio() {
     setCustomStyleId("");
     setPresetId(nextPreset);
     setLanguage(nextLang);
+    const el = document.getElementById("studio");
+    el?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function handleTryCommand(cmd: string) {
+    setPrompt(cmd);
     const el = document.getElementById("studio");
     el?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
@@ -619,6 +626,9 @@ export function ClayUploadStudio() {
         selectedPreset={presetId}
         onUseStyle={handleUseShowcaseStyle}
       />
+
+      {/* Interactive How-To & Command Cheat Sheet */}
+      <CommandGuide onTryCommand={handleTryCommand} />
 
       {/* Minimal CLI Install Clay Card */}
       <ClayReveal delay={0.18}>

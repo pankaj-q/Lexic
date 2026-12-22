@@ -132,7 +132,7 @@ function buildHeuristicClips(opts: {
       segments: [{ id: "seg_1", sourceStartMs: snapped.startMs, sourceEndMs: snapped.endMs, reason: "hook" }],
       reframeTrack: [{ timelineMs: 0, cx: 0.5, cy: 0.36 }],
       zoomEvents,
-      sfxEvents: planSfxEvents(zoomEvents, blueprint),
+      sfxEvents: planSfxEvents(zoomEvents, blueprint, captionWords),
       captionWords,
       silenceTightened: false,
       progressBar: true,
@@ -226,6 +226,12 @@ ${formattedTranscript}`;
         maxEventsPerMin: Math.max(4, bp.camera.zoomsPerMin + 1),
       });
 
+      const captionWords = extractClipCaptionWords(
+        opts.transcript.words,
+        snapped.startMs,
+        snapped.endMs,
+        c.emphasisWords,
+      );
       return {
         clipId: `clip_${String(idx + 1).padStart(2, "0")}`,
         jobId: opts.jobId,
@@ -240,13 +246,8 @@ ${formattedTranscript}`;
         segments: [{ id: "seg_1", sourceStartMs: snapped.startMs, sourceEndMs: snapped.endMs, reason: "hook" }],
         reframeTrack: [{ timelineMs: 0, cx: 0.5, cy: 0.36 }],
         zoomEvents,
-        sfxEvents: planSfxEvents(zoomEvents, bp),
-        captionWords: extractClipCaptionWords(
-          opts.transcript.words,
-          snapped.startMs,
-          snapped.endMs,
-          c.emphasisWords,
-        ),
+        sfxEvents: planSfxEvents(zoomEvents, bp, captionWords),
+        captionWords,
         silenceTightened: false,
         progressBar: true,
         commandHistory: opts.prompt ? [opts.prompt] : [],
@@ -333,10 +334,31 @@ function heuristicCommandPatch(command: string): EDLPatch {
     patch.reframeMode = "active-speaker";
   }
 
-  if (lower.includes("mute sfx") || lower.includes("no sfx") || lower.includes("remove sound effect")) {
+  if (
+    lower.includes("no word sound") ||
+    lower.includes("mute word sound") ||
+    lower.includes("remove click sound") ||
+    lower.includes("no click")
+  ) {
+    patch.wordSfxEnabled = false;
+  } else if (
+    lower.includes("click sound") ||
+    lower.includes("word sound") ||
+    lower.includes("tick sound") ||
+    lower.includes("important word sound")
+  ) {
+    patch.wordSfxEnabled = true;
+    patch.sfxEnabled = true;
+  } else if (lower.includes("mute sfx") || lower.includes("no sfx") || lower.includes("remove sound effect")) {
     patch.sfxEnabled = false;
   } else if (lower.includes("add sfx") || lower.includes("enable sfx") || lower.includes("sound effect")) {
     patch.sfxEnabled = true;
+  }
+
+  if (lower.includes("quieter sfx") || lower.includes("softer sound") || lower.includes("minimal sound") || lower.includes("low sound")) {
+    patch.sfxGainDb = -20;
+  } else if (lower.includes("louder sfx") || lower.includes("more sound")) {
+    patch.sfxGainDb = -11;
   }
 
   if (lower.includes("remove silence") || lower.includes("tighten") || lower.includes("cut pause") || lower.includes("jump cut")) {
@@ -384,6 +406,8 @@ Only include fields the user asked to change. Schema:
   "reframeMode": "center"|"active-speaker"|"podcast-split",
   "tightenSilence": boolean,
   "sfxEnabled": boolean,
+  "wordSfxEnabled": boolean (subtle click/tick/blip/pop sounds on important emphasized words),
+  "sfxGainDb": -30..-8 (subtle default -14, softer/minimal -20),
   "color": {
     "preset": "natural"|"crisp-contrast"|"warm-podcast"|"cool-studio"|"bw-punch",
     "brightness": 0.6..1.5,

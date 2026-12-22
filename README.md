@@ -1,6 +1,6 @@
 <div align="center">
   <img src="docs/assets/logo.svg" alt="Lexic Logo" width="88" height="88" />
-  <h1>Lexic <code>v0.2.0</code></h1>
+  <h1>Lexic <code>v0.3.0</code></h1>
   <p><strong>Drop a podcast. Give a command. Get viral shorts.</strong></p>
   <p>
     Command-driven AI short-video editor for <strong>podcasts, interviews, tutorials, and talking-head videos</strong><br />
@@ -9,7 +9,7 @@
 
   <p>
     <a href="https://github.com/pankaj-q/Lexic/releases">
-      <img src="https://img.shields.io/badge/version-v0.2.0-6C5CE7" alt="Version v0.2.0" />
+      <img src="https://img.shields.io/badge/version-v0.3.0-6C5CE7" alt="Version v0.3.0" />
     </a>
     <a href="https://github.com/pankaj-q/Lexic/actions/workflows/deploy.yml">
       <img src="https://github.com/pankaj-q/Lexic/actions/workflows/deploy.yml/badge.svg" alt="CI & Deploy" />
@@ -48,7 +48,7 @@
 - **Multilingual Captions from Day 1** — English, Hindi (`Noto Sans Devanagari`), and Romanized Hinglish with word-level timing and highlight animations.
 - **Smart Hooks, Zooms & Framing** — Automatic 30–60s hook selection, smooth spring/ease zoom-in & zoom-out cues, silence/filler tightening, `-14 LUFS` audio normalization, and `center` / `active-speaker` / `podcast-split` framing.
 - **Reference Video Style Cloning** — Drop a reference short video to extract cut cadence, brightness, contrast, saturation, warmth, and pacing into a reusable `StyleBlueprint` preset.
-- **Royalty-Free Synthesized SFX** — Generates subtle `whoosh`, `pop`, and `chime` transitions locally via FFmpeg `lavfi` with zero external downloads or copyright issues.
+- **Royalty-Free Synthesized SFX (Zoom + Key Words)** — Generates minimal, copyright-free sounds locally via FFmpeg `lavfi`: **`whoosh`**, **`pop`**, **`chime`**, **`click`**, **`tick`**, and **`blip`**. Automatically accents important words by type (numbers → `tick`, punchlines → `chime`, key words → alternating `click`/`pop`/`blip`) with gentle volume (`-20` to `-22 dB`) and smart cooldowns.
 - **Universal Free AI Support** — Switch providers via `.env`: **Gemini**, **Groq** (LLM + Whisper), **xAI Grok**, **OpenRouter `:free` models**, **Ollama** (offline), or any OpenAI-compatible API.
 - **Instagram Reels Publishing** — Ready-to-connect Meta Graph API publisher for Creator & Business accounts (create container → poll status → publish → permalink).
 - **Standalone npm CLI (`lexic-ai`)** — Bundled **51 kB** CLI with zero runtime workspace dependencies (`doctor`, `presets`, `analyze-style`, `edit`, `studio`).
@@ -73,6 +73,19 @@ flowchart LR
 ```
 
 Under the hood, AI never writes raw shell commands — it emits a strict, Zod-validated **`ClipEDL` + `EDLPatch` JSON** contract so live previews are instant and every edit is reversible.
+
+---
+
+## Voice & Text Commands Cheat Sheet
+
+Give commands in **English, Hindi, or Hinglish** (typed or spoken via the mic button):
+
+| Category | Example Commands | Effect |
+| :--- | :--- | :--- |
+| **Sound Effects** | `"add click sounds on important words"`, `"quieter sfx"`, `"no word sounds"`, `"mute sfx"` | Toggle minimal word-level `tick`/`click`/`blip`/`chime` accents or adjust volume |
+| **Captions & Style** | `"bold yellow captions"`, `"Hindi Devanagari captions"`, `"clean studio look"`, `"bigger captions"` | Switch preset, script, font size, or caption animation |
+| **Hooks & Pacing** | `"3 sharpest 40s hooks"`, `"tighten silence"`, `"start 2s earlier"`, `"make it shorter"` | Pick best moments, jump-cut dead pauses, or shift clip bounds |
+| **Zoom & Framing** | `"calmer zoom"`, `"punchier zoom"`, `"podcast split screen"`, `"warm cozy tone"` | Adjust zoom intensity, speaker framing, or color grade |
 
 ---
 
