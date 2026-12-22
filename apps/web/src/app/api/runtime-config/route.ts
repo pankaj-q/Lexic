@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { getStorageProvider, isR2Configured } from "@/lib/r2";
-import { isRedisRateLimitConfigured } from "@/lib/rateLimit";
+import {
+  getDailyJobLimit,
+  getGlobalDailyLimit,
+  getSharedAiCooldown,
+  isRedisRateLimitConfigured,
+} from "@/lib/rateLimit";
 import { getRetentionHours } from "@/lib/retention";
 import { isSupabaseAuthConfigured } from "@/lib/supabase/server";
 
@@ -9,6 +14,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const authEnabled = isSupabaseAuthConfigured();
+  const sharedAiCooldownSec = await getSharedAiCooldown();
   return NextResponse.json({
     authEnabled,
     // Public/publishable browser keys only (never exposes service-role secret)
@@ -20,6 +26,8 @@ export async function GET() {
     storageProvider: getStorageProvider(),
     retentionHours: getRetentionHours(),
     redisEnabled: isRedisRateLimitConfigured(),
-    dailyJobLimit: Number(process.env.LEXIC_DAILY_JOB_LIMIT ?? 5),
+    dailyJobLimit: getDailyJobLimit(),
+    globalDailyLimit: getGlobalDailyLimit(),
+    sharedAiCooldownSec,
   });
 }

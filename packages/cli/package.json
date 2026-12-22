@@ -1,6 +1,6 @@
 {
   "name": "lexic-ai",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Command-driven AI short-video editor for podcasts, interviews, and talking-head videos (English, Hindi & Hinglish).",
   "type": "module",
   "bin": {

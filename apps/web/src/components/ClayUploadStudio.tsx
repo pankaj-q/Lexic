@@ -56,6 +56,7 @@ export function ClayUploadStudio() {
   const [customStyleId, setCustomStyleId] = useState<string>("");
   const [r2Enabled, setR2Enabled] = useState(false);
   const [retentionHours, setRetentionHours] = useState(24);
+  const [quotaWaitSec, setQuotaWaitSec] = useState(0);
   const [uploadStatus, setUploadStatus] = useState<string>("");
   const [dragging, setDragging] = useState(false);
   const [prompt, setPrompt] = useState("");
@@ -75,12 +76,21 @@ export function ClayUploadStudio() {
       .catch(() => undefined);
     void fetch("/api/runtime-config")
       .then((r) => r.json())
-      .then((d: { r2Enabled?: boolean; retentionHours?: number }) => {
-        setR2Enabled(Boolean(d.r2Enabled));
-        if (typeof d.retentionHours === "number") {
-          setRetentionHours(d.retentionHours);
-        }
-      })
+      .then(
+        (d: {
+          r2Enabled?: boolean;
+          retentionHours?: number;
+          sharedAiCooldownSec?: number;
+        }) => {
+          setR2Enabled(Boolean(d.r2Enabled));
+          if (typeof d.retentionHours === "number") {
+            setRetentionHours(d.retentionHours);
+          }
+          if (typeof d.sharedAiCooldownSec === "number" && d.sharedAiCooldownSec > 0) {
+            setQuotaWaitSec(d.sharedAiCooldownSec);
+          }
+        },
+      )
       .catch(() => undefined);
   }, []);
 
@@ -558,15 +568,47 @@ export function ClayUploadStudio() {
           </div>
 
           <AnimatePresence>
-            {error && (
-              <motion.p
+            {quotaWaitSec > 0 && !error && (
+              <motion.div
                 initial={{ opacity: 0, y: 4 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -4 }}
-                className="clay-pink rounded-2xl px-4 py-3 text-xs font-extrabold"
+                className="clay-butter flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 text-xs font-extrabold"
               >
-                {error}
-              </motion.p>
+                <span>
+                  Shared free AI quota is full — try again in{" "}
+                  {quotaWaitSec >= 23 * 3600
+                    ? `${Math.max(1, Math.ceil(quotaWaitSec / 86400))} day${quotaWaitSec >= 48 * 3600 ? "s" : ""}`
+                    : `${Math.max(1, Math.ceil(quotaWaitSec / 3600))}h`}
+                  , or add your own free key.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => window.dispatchEvent(new Event("lexic:open-byok"))}
+                  className="clay-white rounded-full px-3 py-1 text-[11px] font-extrabold text-[#25234a]"
+                >
+                  Open Keys
+                </button>
+              </motion.div>
+            )}
+            {error && (
+              <motion.div
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                className="clay-pink flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 text-xs font-extrabold"
+              >
+                <span>{error}</span>
+                {/keys|limit|quota/i.test(error) && (
+                  <button
+                    type="button"
+                    onClick={() => window.dispatchEvent(new Event("lexic:open-byok"))}
+                    className="clay-white rounded-full px-3 py-1 text-[11px] font-extrabold text-[#25234a]"
+                  >
+                    Use Own Free Key
+                  </button>
+                )}
+              </motion.div>
             )}
           </AnimatePresence>
         </form>

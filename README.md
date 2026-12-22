@@ -1,6 +1,6 @@
 <div align="center">
   <img src="docs/assets/logo.svg" alt="Lexic Logo" width="88" height="88" />
-  <h1>Lexic <code>v0.1.0</code></h1>
+  <h1>Lexic <code>v0.2.0</code></h1>
   <p><strong>Drop a podcast. Give a command. Get viral shorts.</strong></p>
   <p>
     Command-driven AI short-video editor for <strong>podcasts, interviews, tutorials, and talking-head videos</strong><br />
@@ -9,7 +9,7 @@
 
   <p>
     <a href="https://github.com/pankaj-q/Lexic/releases">
-      <img src="https://img.shields.io/badge/version-v0.1.0-6C5CE7" alt="Version v0.1.0" />
+      <img src="https://img.shields.io/badge/version-v0.2.0-6C5CE7" alt="Version v0.2.0" />
     </a>
     <a href="https://github.com/pankaj-q/Lexic/actions/workflows/deploy.yml">
       <img src="https://github.com/pankaj-q/Lexic/actions/workflows/deploy.yml/badge.svg" alt="CI & Deploy" />
@@ -52,6 +52,7 @@
 - **Universal Free AI Support** — Switch providers via `.env`: **Gemini**, **Groq** (LLM + Whisper), **xAI Grok**, **OpenRouter `:free` models**, **Ollama** (offline), or any OpenAI-compatible API.
 - **Instagram Reels Publishing** — Ready-to-connect Meta Graph API publisher for Creator & Business accounts (create container → poll status → publish → permalink).
 - **Standalone npm CLI (`lexic-ai`)** — Bundled **51 kB** CLI with zero runtime workspace dependencies (`doctor`, `presets`, `analyze-style`, `edit`, `studio`).
+- **Multi-User Launch Ready (Optional Cloud Stack)** — **Supabase Auth + Postgres (RLS)** (Email & Google OAuth), **Backblaze B2 / Cloudflare R2** direct presigned uploads with **24-hour auto-delete**, **Upstash Redis** distributed rate limits + **\$0 quota guard** (`3` videos/user/day, `25` videos/app/day + automatic provider `429` cooldown with reset timer), **BYOK** (bring your own free Gemini/Groq/OpenAI-compatible key), and a locked-down **Modal** CV/ASR worker (`WORKER_API_KEY` + media-dir isolation).
 - **Tactile 3D Claymorphic UI** — Soft 3D sculpted interface with Framer Motion micro-interactions and quiet procedural Web Audio UI feedback (~13% volume, toggleable).
 
 ---
@@ -144,9 +145,11 @@ lexic/
 │   ├── core/           # @lexic/core — FFmpeg, ASR, universal LLM, guardrails, SFX, reference & IG publisher
 │   └── cli/            # lexic-ai — Standalone esbuild-bundled npm CLI
 ├── docs/
-│   ├── DEPLOYMENT.md   # Vercel, Modal, Cloudflare R2, Render & Instagram setup
+│   ├── DEPLOYMENT.md   # Vercel, Modal, Backblaze B2 / R2, Render & Instagram setup
 │   ├── SECURITY.md     # Threat model & security hardening checklist
 │   └── assets/         # Logo & screenshots
+├── supabase/
+│   └── schema.sql      # Postgres schema + strict Row-Level Security (RLS) policies
 ├── .github/workflows/
 │   ├── deploy.yml      # CI (build, test, py_compile) + auto-deploy to Railway
 │   └── release.yml     # Tag-triggered GitHub Release + npm publish (--provenance)
@@ -158,8 +161,8 @@ lexic/
 
 ## Security & Deployment
 
-- **Security hardening**: Strict ID/path-traversal guards, SSRF blocking, header-based API auth (`x-goog-api-key` & `Bearer`), upload extension/size allowlists, safe HTTP `Range` parsing, HTTP security headers, and rate limits. See [docs/SECURITY.md](docs/SECURITY.md).
-- **CI/CD & Production hosting**: Pushes to `main` run build/tests and auto-deploy to **Railway** ([deploy.yml](.github/workflows/deploy.yml)). For multi-user scaling (**Vercel + Modal + Cloudflare R2 + Postgres**), see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+- **Security hardening**: Strict ID/path-traversal guards, SSRF blocking (including BYOK custom base URLs), header-based API auth (`x-goog-api-key` & `Bearer`), upload extension/size allowlists, fail-closed production worker auth (`WORKER_API_KEY` + `LEXIC_ALLOWED_MEDIA_DIR`), safe HTTP `Range` parsing, HTTP security headers, and Redis-backed rate limits/daily quotas. See [docs/SECURITY.md](docs/SECURITY.md).
+- **CI/CD & Production hosting**: Pushes to `main` run build/tests and auto-deploy to **Railway** ([deploy.yml](.github/workflows/deploy.yml)). Live stack: **Railway + Supabase Auth/Postgres (RLS) + Backblaze B2 (24h auto-delete) + Upstash Redis + Modal Worker**. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ---
 

@@ -31,6 +31,9 @@ export function ByokButton() {
       setCfg(saved);
       setHasKey(Boolean(saved.llmKey || saved.groqAsrKey));
     }
+    const onOpenByok = () => setOpen(true);
+    window.addEventListener("lexic:open-byok", onOpenByok);
+    return () => window.removeEventListener("lexic:open-byok", onOpenByok);
   }, []);
 
   function save(e: React.FormEvent) {

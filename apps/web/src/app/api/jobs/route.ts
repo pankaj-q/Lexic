@@ -18,7 +18,14 @@ import {
   syncJobToDb,
 } from "@/lib/dataRepo";
 import { downloadR2ToFile, isR2Configured } from "@/lib/r2";
-import { checkDailyJobQuota, checkRateLimit } from "@/lib/rateLimit";
+import {
+  checkDailyJobQuota,
+  checkRateLimit,
+  formatResetDuration,
+  getSharedAiCooldown,
+  isProviderQuotaError,
+  markSharedAiCooldown,
+} from "@/lib/rateLimit";
 import { cleanupExpiredJobs } from "@/lib/retention";
 import { resolveOwnerId } from "@/lib/supabase/server";
 
@@ -59,13 +66,26 @@ export async function POST(req: Request) {
 
   const usingByok = hasByokKeyInRequest(req);
   if (!usingByok) {
-    const quota = await checkDailyJobQuota(owner.ownerId);
-    if (!quota.ok) {
+    const cooldown = await getSharedAiCooldown();
+    if (cooldown > 0) {
       return NextResponse.json(
         {
-          error: `Daily free limit reached (${quota.limit} videos/day). Add your own free Gemini/Groq key via the Keys button to continue unlimited!`,
+          error: `Shared free AI quota is temporarily exhausted. Try again in ${formatResetDuration(cooldown)}, or add your own free Gemini/Groq key via Keys.`,
         },
-        { status: 429 },
+        { status: 429, headers: { "Retry-After": String(cooldown) } },
+      );
+    }
+
+    const quota = await checkDailyJobQuota(owner.ownerId);
+    if (!quota.ok) {
+      const waitStr = formatResetDuration(quota.retryAfterSec);
+      const msg =
+        quota.scope === "global"
+          ? `Today's shared free app limit (${quota.limit} videos/day) is reached. Try again in ${waitStr}, or add your own free Gemini/Groq key via Keys.`
+          : `Your daily free limit (${quota.limit} videos/day) is reached. Try again in ${waitStr}, or add your own free Gemini/Groq key via Keys.`;
+      return NextResponse.json(
+        { error: msg },
+        { status: 429, headers: { "Retry-After": String(quota.retryAfterSec) } },
       );
     }
   }
@@ -229,13 +249,19 @@ export async function POST(req: Request) {
           });
         },
       })
-      .then((doneJob) =>
-        syncJobToDb({ ...doneJob, ownerId: owner.ownerId }, owner.ownerId, {
+      .then((doneJob) => {
+        if (!usingByok && doneJob.stage === "failed" && doneJob.error && isProviderQuotaError(doneJob.error)) {
+          void markSharedAiCooldown(doneJob.error);
+        }
+        return syncJobToDb({ ...doneJob, ownerId: owner.ownerId }, owner.ownerId, {
           r2VideoKey,
           r2RefKey,
-        }),
-      )
+        });
+      })
       .catch((err) => {
+        if (!usingByok && isProviderQuotaError(err)) {
+          void markSharedAiCooldown(err);
+        }
         console.error(`Lexic job ${jobId} failed:`, err);
       });
 

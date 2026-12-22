@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
-import { getLexicForRequest } from "@/lib/byok";
+import { getLexicForRequest, hasByokKeyInRequest } from "@/lib/byok";
 import { serializeClipForWeb } from "@/lib/clipResponse";
-import { checkRateLimit } from "@/lib/rateLimit";
+import {
+  checkRateLimit,
+  formatResetDuration,
+  getSharedAiCooldown,
+  isProviderQuotaError,
+  markSharedAiCooldown,
+} from "@/lib/rateLimit";
 import { resolveOwnerId } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -26,6 +32,19 @@ export async function POST(
     );
   }
 
+  const usingByok = hasByokKeyInRequest(req);
+  if (!usingByok) {
+    const cooldown = await getSharedAiCooldown();
+    if (cooldown > 0) {
+      return NextResponse.json(
+        {
+          error: `Shared free AI quota is reached. Try again in ${formatResetDuration(cooldown)}, or add your own free key via Keys.`,
+        },
+        { status: 429, headers: { "Retry-After": String(cooldown) } },
+      );
+    }
+  }
+
   try {
     const { id, clipId } = await context.params;
     const body = (await req.json()) as { command?: string };
@@ -47,6 +66,15 @@ export async function POST(
     const { clip, patch } = await lexic.applyCommand(id, clipId, command);
     return NextResponse.json({ clip: serializeClipForWeb(id, clip), patch });
   } catch (err) {
+    if (!usingByok && isProviderQuotaError(err)) {
+      const cooldown = await markSharedAiCooldown(err);
+      return NextResponse.json(
+        {
+          error: `Shared free AI quota is reached. Try again in ${formatResetDuration(cooldown)}, or add your own free key via Keys.`,
+        },
+        { status: 429, headers: { "Retry-After": String(cooldown) } },
+      );
+    }
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Failed to apply command" },
       { status: 500 },

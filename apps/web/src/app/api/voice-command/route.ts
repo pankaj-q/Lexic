@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import { assertAllowedExtension, assertWithinSize } from "@lexic/core";
-import { getLexicForRequest } from "@/lib/byok";
-import { checkRateLimit } from "@/lib/rateLimit";
+import { getLexicForRequest, hasByokKeyInRequest } from "@/lib/byok";
+import {
+  checkRateLimit,
+  formatResetDuration,
+  getSharedAiCooldown,
+  isProviderQuotaError,
+  markSharedAiCooldown,
+} from "@/lib/rateLimit";
 import { resolveOwnerId } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -21,6 +27,19 @@ export async function POST(req: Request) {
       { error: "Too many voice requests. Please slow down." },
       { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } },
     );
+  }
+
+  const usingByok = hasByokKeyInRequest(req);
+  if (!usingByok) {
+    const cooldown = await getSharedAiCooldown();
+    if (cooldown > 0) {
+      return NextResponse.json(
+        {
+          error: `Shared free AI quota is reached. Try again in ${formatResetDuration(cooldown)}, or add your own free key via Keys.`,
+        },
+        { status: 429, headers: { "Retry-After": String(cooldown) } },
+      );
+    }
   }
 
   try {
@@ -44,6 +63,15 @@ export async function POST(req: Request) {
 
     return NextResponse.json(result);
   } catch (err) {
+    if (!usingByok && isProviderQuotaError(err)) {
+      const cooldown = await markSharedAiCooldown(err);
+      return NextResponse.json(
+        {
+          error: `Shared free AI quota is reached. Try again in ${formatResetDuration(cooldown)}, or add your own free key via Keys.`,
+        },
+        { status: 429, headers: { "Retry-After": String(cooldown) } },
+      );
+    }
     const message = err instanceof Error ? err.message : "Voice transcription failed";
     const isValidation = /unsupported|exceeds|empty/i.test(message);
     return NextResponse.json({ error: message }, { status: isValidation ? 400 : 500 });
