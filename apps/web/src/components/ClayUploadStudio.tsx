@@ -131,6 +131,9 @@ export function ClayUploadStudio() {
             error?: string;
           };
           if (!pRes.ok || !pData.key || !pData.uploadUrl) {
+            if (pRes.status === 401) {
+              window.dispatchEvent(new Event("lexic:open-auth"));
+            }
             throw new Error(pData.error ?? "Cloud upload init failed");
           }
           const putRes = await fetch(pData.uploadUrl, {
@@ -182,6 +185,9 @@ export function ClayUploadStudio() {
 
       const data = (await res.json()) as { id?: string; error?: string };
       if (!res.ok || !data.id) {
+        if (res.status === 401) {
+          window.dispatchEvent(new Event("lexic:open-auth"));
+        }
         throw new Error(data.error ?? "Upload failed");
       }
       router.push(`/jobs/${data.id}`);

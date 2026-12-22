@@ -2,13 +2,19 @@
 
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { LogOut, User, X } from "lucide-react";
 import { playUiSound } from "@/lib/sounds";
-import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
+import {
+  getSupabaseBrowserClient,
+  loadSupabaseBrowserClient,
+} from "@/lib/supabase/browser";
 import { CLAY_SPRING } from "./ClayMotion";
 
 export function AuthButton() {
-  const supabase = getSupabaseBrowserClient();
+  const [supabase, setSupabase] = useState<SupabaseClient | null>(() =>
+    getSupabaseBrowserClient(),
+  );
   const [email, setEmail] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"signin" | "signup">("signin");
@@ -16,6 +22,23 @@ export function AuthButton() {
   const [password, setPassword] = useState("");
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void loadSupabaseBrowserClient().then((client) => {
+      if (active && client) setSupabase(client);
+    });
+    const onOpenAuth = () => {
+      setMode("signin");
+      setStatus("Please sign in to create shorts.");
+      setOpen(true);
+    };
+    window.addEventListener("lexic:open-auth", onOpenAuth);
+    return () => {
+      active = false;
+      window.removeEventListener("lexic:open-auth", onOpenAuth);
+    };
+  }, []);
 
   useEffect(() => {
     if (!supabase) return;
@@ -62,7 +85,7 @@ export function AuthButton() {
     playUiSound("click");
     await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: window.location.origin },
+      options: { redirectTo: `${window.location.origin}/auth/callback` },
     });
   }
 

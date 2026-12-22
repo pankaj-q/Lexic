@@ -8,8 +8,14 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  const authEnabled = isSupabaseAuthConfigured();
   return NextResponse.json({
-    authEnabled: isSupabaseAuthConfigured(),
+    authEnabled,
+    // Public/publishable browser keys only (never exposes service-role secret)
+    supabaseUrl: authEnabled ? process.env.NEXT_PUBLIC_SUPABASE_URL ?? null : null,
+    supabaseAnonKey: authEnabled
+      ? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? null
+      : null,
     r2Enabled: isR2Configured(),
     storageProvider: getStorageProvider(),
     retentionHours: getRetentionHours(),
