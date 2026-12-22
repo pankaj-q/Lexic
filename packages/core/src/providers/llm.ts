@@ -44,6 +44,7 @@ class GeminiLLMClient implements LLMClient {
         "Content-Type": "application/json",
         "x-goog-api-key": this.apiKey,
       },
+      signal: AbortSignal.timeout(45_000),
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: req.system }] },
         contents: [{ role: "user", parts: [{ text: req.user }] }],
@@ -83,6 +84,7 @@ class OpenAICompatLLMClient implements LLMClient {
         "Content-Type": "application/json",
         Authorization: `Bearer ${this.apiKey}`,
       },
+      signal: AbortSignal.timeout(45_000),
       body: JSON.stringify({
         model: this.model,
         temperature: req.temperature ?? 0.3,
@@ -118,6 +120,7 @@ class OllamaLLMClient implements LLMClient {
     const res = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(60_000),
       body: JSON.stringify({
         model: this.model,
         stream: false,

@@ -38,6 +38,7 @@ async function transcribeWithGroq(
     const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}` },
+      signal: AbortSignal.timeout(90_000),
       body: form,
     });
     if (!res.ok) {
@@ -85,6 +86,7 @@ async function transcribeWithMlxSidecar(
   const res = await fetch(`${workerUrl.replace(/\/$/, "")}/transcribe`, {
     method: "POST",
     headers,
+    signal: AbortSignal.timeout(90_000),
     body: JSON.stringify({
       video_path: videoPath,
       language: mapWhisperLang(language) ?? null,
@@ -256,6 +258,7 @@ export async function transcribeAudioBuffer(opts: {
     const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
       method: "POST",
       headers: { Authorization: `Bearer ${groqApiKey}` },
+      signal: AbortSignal.timeout(45_000),
       body: form,
     });
     if (!res.ok) {
@@ -279,6 +282,7 @@ export async function transcribeAudioBuffer(opts: {
     const res = await fetch(`${mlxWorkerUrl.replace(/\/$/, "")}/transcribe-audio`, {
       method: "POST",
       headers,
+      signal: AbortSignal.timeout(45_000),
       body: form,
     });
     if (!res.ok) {

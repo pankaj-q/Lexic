@@ -49,9 +49,9 @@ export async function analyzeReframeTrack(opts: {
     return [{ timelineMs: 0, cx: 0.5, cy: 0.36 }];
   }
 
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (opts.workerApiKey) headers["X-Worker-Key"] = opts.workerApiKey;
     const res = await fetch(`${opts.workerUrl.replace(/\/$/, "")}/reframe`, {
@@ -64,7 +64,6 @@ export async function analyzeReframeTrack(opts: {
         end_ms: opts.endMs,
       }),
     });
-    clearTimeout(timer);
 
     if (!res.ok) {
       return [{ timelineMs: 0, cx: 0.5, cy: 0.36 }];
@@ -83,5 +82,7 @@ export async function analyzeReframeTrack(opts: {
   } catch {
     // Graceful fallback when optional Python CV sidecar isn't running
     return [{ timelineMs: 0, cx: 0.5, cy: 0.36 }];
+  } finally {
+    clearTimeout(timer);
   }
 }

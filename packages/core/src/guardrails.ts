@@ -198,6 +198,9 @@ export function applyEDLPatch(
       resolution: next.blueprint.resolution,
       targetDurationSec: next.blueprint.targetDurationSec,
     };
+    next.sfxEvents = next.blueprint.audio.enableSfx
+      ? planSfxEvents(next.zoomEvents, next.blueprint, next.captionWords)
+      : [];
   }
 
   if (patch.captions) {
@@ -287,6 +290,9 @@ export function applyEDLPatch(
         maxScale: 1.3,
         minCooldownMs: next.blueprint.camera.minCooldownMs,
       });
+      next.sfxEvents = next.blueprint.audio.enableSfx
+        ? planSfxEvents(next.zoomEvents, next.blueprint, next.captionWords)
+        : [];
     }
   }
 

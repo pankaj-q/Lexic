@@ -20,9 +20,9 @@ function readCliVersion(): string {
     const dir = path.dirname(fileURLToPath(import.meta.url));
     const pkgPath = path.resolve(dir, "..", "package.json");
     const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8")) as { version?: string };
-    return pkg.version ?? "0.1.0";
+    return pkg.version ?? "0.3.0";
   } catch {
-    return "0.1.0";
+    return "0.3.0";
   }
 }
 

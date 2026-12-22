@@ -244,9 +244,9 @@ async function trySidecarSignals(
   workerUrl: string,
   workerApiKey?: string,
 ): Promise<Partial<ReferenceSignals> | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 6000);
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (workerApiKey) headers["X-Worker-Key"] = workerApiKey;
     const res = await fetch(`${workerUrl.replace(/\/$/, "")}/analyze-style`, {
@@ -255,7 +255,6 @@ async function trySidecarSignals(
       signal: controller.signal,
       body: JSON.stringify({ video_path: videoPath }),
     });
-    clearTimeout(timer);
     if (!res.ok) return null;
     const data = (await res.json()) as {
       cuts_per_min?: number;
@@ -275,6 +274,8 @@ async function trySidecarSignals(
     };
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
