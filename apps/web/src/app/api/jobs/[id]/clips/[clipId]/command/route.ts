@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getLexicForRequest, hasByokKeyInRequest } from "@/lib/byok";
 import { serializeClipForWeb } from "@/lib/clipResponse";
+import { getJobForOwner, syncJobToDb } from "@/lib/dataRepo";
 import {
   checkRateLimit,
   formatResetDuration,
@@ -47,6 +48,10 @@ export async function POST(
 
   try {
     const { id, clipId } = await context.params;
+    const owned = await getJobForOwner(id, owner.ownerId);
+    if (!owned) {
+      return NextResponse.json({ error: "Job not found" }, { status: 404 });
+    }
     const body = (await req.json()) as { command?: string };
     const command = String(body.command ?? "").trim();
     if (!command) {
@@ -63,7 +68,8 @@ export async function POST(
     }
 
     const lexic = getLexicForRequest(req);
-    const { clip, patch } = await lexic.applyCommand(id, clipId, command);
+    const { job, clip, patch } = await lexic.applyCommand(id, clipId, command);
+    await syncJobToDb(job, owner.ownerId);
     return NextResponse.json({ clip: serializeClipForWeb(id, clip), patch });
   } catch (err) {
     if (!usingByok && isProviderQuotaError(err)) {

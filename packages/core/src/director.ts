@@ -225,7 +225,7 @@ export function attachUserImagesToVisualCues(
         const w = captionWords[wi]!;
         if (w.startMs < minStart || w.startMs + 1600 > maxEnd) continue;
         const norm = w.text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-        if (!norm) continue;
+        if (norm.length < 3) continue;
         if (tokens.some((tok) => norm.includes(tok) || tok.includes(norm))) {
           const s = Math.max(minStart, Math.round(w.startMs - 120));
           const e = Math.min(maxEnd, s + idealDur);

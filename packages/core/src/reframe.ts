@@ -117,7 +117,7 @@ export async function analyzeReframeTrack(opts: {
   const baseUrl = opts.workerUrl.replace(/\/$/, "");
   const remote = isRemoteWorker(baseUrl);
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), remote ? 25_000 : 8_000);
+  let timer: ReturnType<typeof setTimeout> | undefined;
   let proxyPath: string | null = null;
 
   try {
@@ -138,6 +138,8 @@ export async function analyzeReframeTrack(opts: {
       );
       const headers: Record<string, string> = {};
       if (opts.workerApiKey) headers["X-Worker-Key"] = opts.workerApiKey;
+      // Start HTTP timeout only after local FFmpeg proxy finishes so encoding never eats cold-start budget
+      timer = setTimeout(() => controller.abort(), 25_000);
       res = await fetch(`${baseUrl}/reframe-upload`, {
         method: "POST",
         headers,
@@ -147,6 +149,7 @@ export async function analyzeReframeTrack(opts: {
     } else {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (opts.workerApiKey) headers["X-Worker-Key"] = opts.workerApiKey;
+      timer = setTimeout(() => controller.abort(), 8_000);
       res = await fetch(`${baseUrl}/reframe`, {
         method: "POST",
         headers,
@@ -177,7 +180,7 @@ export async function analyzeReframeTrack(opts: {
     // Graceful fallback when optional Python CV sidecar isn't running
     return [{ timelineMs: 0, cx: 0.5, cy: 0.36 }];
   } finally {
-    clearTimeout(timer);
+    if (timer) clearTimeout(timer);
     if (proxyPath) {
       await fs.rm(proxyPath, { force: true }).catch(() => undefined);
     }

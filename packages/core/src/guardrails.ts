@@ -201,6 +201,13 @@ export function applyEDLPatch(
       maxScale: 1.3,
       minCooldownMs: next.blueprint.camera.minCooldownMs,
     });
+    next.visualCues = (next.visualCues ?? [])
+      .filter((vc) => vc.startMs < next.durationMs - 600)
+      .map((vc) => ({
+        ...vc,
+        endMs: Math.min(next.durationMs - 200, vc.endMs),
+      }))
+      .filter((vc) => vc.endMs - vc.startMs >= 700);
     next.sfxEvents = next.blueprint.audio.enableSfx
       ? planSfxEvents(next.zoomEvents, next.blueprint, next.captionWords)
       : [];
@@ -305,6 +312,13 @@ export function applyEDLPatch(
         maxScale: 1.3,
         minCooldownMs: next.blueprint.camera.minCooldownMs,
       });
+      next.visualCues = (next.visualCues ?? [])
+        .filter((vc) => vc.startMs < next.durationMs - 600)
+        .map((vc) => ({
+          ...vc,
+          endMs: Math.min(next.durationMs - 200, vc.endMs),
+        }))
+        .filter((vc) => vc.endMs - vc.startMs >= 700);
       next.sfxEvents = next.blueprint.audio.enableSfx
         ? planSfxEvents(next.zoomEvents, next.blueprint, next.captionWords)
         : [];
