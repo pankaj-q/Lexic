@@ -101,7 +101,7 @@ const COMMAND_GROUPS: CommandGroup[] = [
     commands: [
       { text: "punchier zoom", hint: "Fast 1-2 frame snap zooms" },
       { text: "podcast split screen", hint: "Two-speaker vertical layout" },
-      { text: "blur background", hint: "Optional bokeh background cutout" },
+      { text: "film grain", hint: "Subtle editorial film texture" },
       { text: "add stat cards", hint: "Animated number cutaways" },
     ],
   },

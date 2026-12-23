@@ -7,7 +7,7 @@ from typing import Optional
 from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 from pydantic import BaseModel
 
-app = FastAPI(title="Lexic Optional ML Sidecar", version="0.3.0")
+app = FastAPI(title="Lexic Optional ML Sidecar", version="0.4.0")
 
 MAX_AUDIO_UPLOAD_BYTES = 15 * 1024 * 1024  # 15 MB
 ALLOWED_AUDIO_EXTS = {".webm", ".ogg", ".wav", ".mp3", ".m4a"}

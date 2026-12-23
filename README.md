@@ -1,6 +1,6 @@
 <div align="center">
   <img src="docs/assets/logo.svg" alt="Lexic Logo" width="88" height="88" />
-  <h1>Lexic <code>v0.3.0</code></h1>
+  <h1>Lexic <code>v0.4.0</code></h1>
   <p><strong>Drop a podcast. Give a command. Get viral shorts.</strong></p>
   <p>
     Command-driven AI short-video editor for <strong>podcasts, interviews, tutorials, and talking-head videos</strong><br />
@@ -9,7 +9,7 @@
 
   <p>
     <a href="https://github.com/pankaj-q/Lexic/releases">
-      <img src="https://img.shields.io/badge/version-v0.3.0-6C5CE7" alt="Version v0.3.0" />
+      <img src="https://img.shields.io/badge/version-v0.4.0-6C5CE7" alt="Version v0.4.0" />
     </a>
     <a href="https://github.com/pankaj-q/Lexic/actions/workflows/deploy.yml">
       <img src="https://github.com/pankaj-q/Lexic/actions/workflows/deploy.yml/badge.svg" alt="CI & Deploy" />
@@ -45,10 +45,12 @@
 ## Features
 
 - **Command-Only Editing (No Timelines)** — Upload raw speech footage, type or speak a direction (*"3 sharpest 40s hooks, bold yellow captions, calmer zoom"*), preview live `9:16` results, refine by command (+ Undo), approve, and download.
-- **Multilingual Captions from Day 1** — English, Hindi (`Noto Sans Devanagari`), and Romanized Hinglish with word-level timing and highlight animations.
-- **Smart Hooks, Zooms & Framing** — Automatic 30–60s hook selection, smooth spring/ease zoom-in & zoom-out cues, silence/filler tightening, `-14 LUFS` audio normalization, and `center` / `active-speaker` / `podcast-split` framing.
-- **Reference Video Style Cloning** — Drop a reference short video to extract cut cadence, brightness, contrast, saturation, warmth, and pacing into a reusable `StyleBlueprint` preset.
-- **Royalty-Free Synthesized SFX (Zoom + Key Words)** — Generates minimal, copyright-free sounds locally via FFmpeg `lavfi`: **`whoosh`**, **`pop`**, **`chime`**, **`click`**, **`tick`**, and **`blip`**. Automatically accents important words by type (numbers → `tick`, punchlines → `chime`, key words → alternating `click`/`pop`/`blip`) with gentle volume (`-20` to `-22 dB`) and smart cooldowns.
+- **Multilingual Captions & Pro Hindi/Hinglish ASR** — English, Hindi (`Noto Sans Devanagari`), and Romanized Hinglish powered by `whisper-large-v3` with script-priming, 1-to-1 AI proofreading, hero active-word scaling (`1.24×`), and a clean bottom dark gradient scrim.
+- **Snap Zooms, Reframing & Studio Voice Cleanup** — Instant 1–2 frame **`snap-punch`** and **`punch-in-out`** zooms, active-speaker eye-line tracking + 2-person podcast snap-cuts, silence tightening, FFmpeg noise reduction + vocal presence EQ + `-14 LUFS` loudness normalization (`off` / `light` / `strong`), and optional film grain.
+- **User B-Roll Photos & Optional Unsplash Stock Cutaways** — Attach up to **6 photos** (`+ Photos`, JPG/PNG/WEBP up to 8 MB each) and Lexic hides the speaker to display them in a blurred-backdrop glowing frame with Ken Burns motion, shimmer sweep, and color grading right when matching keywords are spoken. Set optional free **`UNSPLASH_ACCESS_KEY`** (50 req/hr Demo tier) to auto-fetch portrait stock B-roll with photographer attribution (user uploads always take priority).
+- **Animated Visual Cutaway Cards** — Automatic fullscreen kinetic **stat cards**, **quote cards**, and top floating **concept cards** triggered on key numbers and punchlines (works offline too).
+- **Reference Video Style Cloning** — Drop a reference short video to extract cut cadence, audio energy/dead-air stats, brightness, contrast, saturation, warmth, and pacing into a reusable `StyleBlueprint` preset.
+- **32 Royalty-Free Synthesized Studio SFX** — Synthesizes 32 copyright-free sounds locally via FFmpeg `lavfi` across 6 categories (transitions, clicks/ticks, impacts, money/stats, risers, editorial emphasis) with contextual EN/HI/Hinglish word matching and subtle `-19` to `-23 dB` word gain.
 - **Universal Free AI Support** — Switch providers via `.env`: **Gemini**, **Groq** (LLM + Whisper), **xAI Grok**, **OpenRouter `:free` models**, **Ollama** (offline), or any OpenAI-compatible API.
 - **Instagram Reels Publishing** — Ready-to-connect Meta Graph API publisher for Creator & Business accounts (create container → poll status → publish → permalink).
 - **Standalone npm CLI (`lexic-ai`)** — Bundled **51 kB** CLI with zero runtime workspace dependencies (`doctor`, `presets`, `analyze-style`, `edit`, `studio`).
@@ -82,10 +84,10 @@ Give commands in **English, Hindi, or Hinglish** (typed or spoken via the mic bu
 
 | Category | Example Commands | Effect |
 | :--- | :--- | :--- |
-| **Sound Effects** | `"add click sounds on important words"`, `"quieter sfx"`, `"no word sounds"`, `"mute sfx"` | Toggle minimal word-level `tick`/`click`/`blip`/`chime` accents or adjust volume |
-| **Captions & Style** | `"bold yellow captions"`, `"Hindi Devanagari captions"`, `"clean studio look"`, `"bigger captions"` | Switch preset, script, font size, or caption animation |
+| **Sound Effects** | `"add click sounds on important words"`, `"remove background noise"`, `"quieter sfx"`, `"mute sfx"` | Toggle 32 contextual SFX, enable studio noise cleanup, or soften volume (`-20 dB`) |
+| **Captions & Style** | `"bold yellow captions"`, `"Hindi Devanagari captions"`, `"clean studio look"`, `"no gradient"` | Switch preset, script, font size, animation, or bottom scrim |
 | **Hooks & Pacing** | `"3 sharpest 40s hooks"`, `"tighten silence"`, `"start 2s earlier"`, `"make it shorter"` | Pick best moments, jump-cut dead pauses, or shift clip bounds |
-| **Zoom & Framing** | `"calmer zoom"`, `"punchier zoom"`, `"podcast split screen"`, `"warm cozy tone"` | Adjust zoom intensity, speaker framing, or color grade |
+| **Zoom & Visuals** | `"punchier zoom"`, `"podcast split screen"`, `"film grain"`, `"no cutaway"` | Use snap-punch zooms, split framing, grain texture, or toggle stat/photo cutaways |
 
 ---
 
@@ -119,6 +121,7 @@ Open **[http://localhost:3000](http://localhost:3000)**.
 | **Single Free Key (Groq)** | `LLM_PROVIDER=groq`, `LLM_MODEL=llama-3.3-70b-versatile`, `GROQ_API_KEY=...`, `ASR_PROVIDER=groq-whisper` |
 | **Any OpenAI-Compatible** *(Grok / OpenRouter / DeepSeek / LM Studio)* | `LLM_PROVIDER=openai-compat`, `LLM_BASE_URL=...`, `LLM_API_KEY=...`, `LLM_MODEL=...` |
 | **100% Offline Free** | `LLM_PROVIDER=ollama`, `LLM_MODEL=qwen2.5:7b-instruct`, `ASR_PROVIDER=mlx-whisper` |
+| **Optional Free Stock B-Roll** | `UNSPLASH_ACCESS_KEY=...` *(Demo tier: 50 req/hr free, user `+ Photos` always take priority)* |
 
 ---
 
