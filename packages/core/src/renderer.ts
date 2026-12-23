@@ -63,7 +63,11 @@ export async function renderClipToMp4(
     let mixedSfxCount = 0;
     if (opts.clip.blueprint.audio.enableSfx && opts.clip.sfxEvents.length > 0) {
       try {
-        const sfxAssets = await ensureSfxAssets(path.join(opts.tempDir, "sfx"));
+        const neededTypes = opts.clip.sfxEvents.map((ev) => ev.type);
+      const sfxAssets = await ensureSfxAssets(
+        path.join(opts.tempDir, "sfx"),
+        neededTypes,
+      );
         const sfxInputs = opts.clip.sfxEvents.map((ev) => ({
           filePath: sfxAssets[ev.type],
           atMs: ev.atMs,

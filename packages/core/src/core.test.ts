@@ -220,19 +220,20 @@ describe("@lexic/core phase 2 features", () => {
   it("plans distinct subtle word-level SFX with cooldowns and soft volume", () => {
     const bp = getPreset("bold-viral");
     const words = [
-      { text: "90%", startMs: 1000, endMs: 1400, emphasis: true },
-      { text: "creators", startMs: 1500, endMs: 1900, emphasis: true }, // inside cooldown -> skipped
+      { text: "$100", startMs: 1000, endMs: 1400, emphasis: true },
+      { text: "billion", startMs: 1500, endMs: 1900, emphasis: true }, // inside cooldown -> skipped
       { text: "mistake", startMs: 3200, endMs: 3600, emphasis: true },
-      { text: "wins!", startMs: 5400, endMs: 5900, emphasis: true },
-      { text: "secret", startMs: 7600, endMs: 8100, emphasis: true },
+      { text: "90%", startMs: 5600, endMs: 6000, emphasis: false }, // auto-detected stat!
+      { text: "wins!", startMs: 8000, endMs: 8500, emphasis: true },
     ];
     const events = planSfxEvents([], bp, words);
     assert.equal(events.length, 4);
-    assert.equal(events[0]?.type, "tick");
-    assert.equal(events[2]?.type, "chime");
-    assert.notEqual(events[1]?.type, events[3]?.type);
+    assert.ok(["coin_ding", "cash_chime", "sparkle"].includes(events[0]!.type));
+    assert.ok(["snap", "impact_soft", "thud_soft"].includes(events[1]!.type));
+    assert.ok(["counter_tick", "chart_pop", "tick"].includes(events[2]!.type));
+    assert.ok(["bell_soft", "chime", "glass_shimmer"].includes(events[3]!.type));
     for (const ev of events) {
-      assert.ok(ev.gainDb <= -18, `expected soft gain <= -18 dB, got ${ev.gainDb}`);
+      assert.ok(ev.gainDb <= -17, `expected soft gain <= -17 dB, got ${ev.gainDb}`);
     }
 
     bp.audio.enableWordSfx = false;

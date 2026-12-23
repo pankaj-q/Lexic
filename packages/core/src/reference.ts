@@ -22,6 +22,8 @@ export interface ReferenceSignals {
   avgContrast: number;   // 0..1
   warmth: number;        // -0.25..0.25
   motionEnergy: number;  // 0..1
+  silenceRatio?: number; // 0..1 fraction of dead air measured
+  audioRmsDb?: number;   // rough loudness energy
 }
 
 const StyleMoodInferenceSchema = z.object({
@@ -81,16 +83,20 @@ export function buildBlueprintFromSignals(opts: {
       : clamp(0.8 + s.avgSaturation * 0.65, 0.82, 1.35);
   const warmth = clamp(s.warmth, -0.2, 0.22);
 
-  // Higher cut cadence -> punchier zooms & tighter silence gaps
+  // Higher cut cadence & tighter silence ratio -> punchier snap zooms & tighter pacing
+  const silenceBonus =
+    typeof s.silenceRatio === "number" ? (1 - s.silenceRatio) * 1.4 : 0;
   const zoomsPerMin = clamp(
-    Math.round((s.cutsPerMin * 0.35 + s.motionEnergy * 4) * 2) / 2,
-    2,
-    7,
+    Math.round((s.cutsPerMin * 0.35 + s.motionEnergy * 4 + silenceBonus) * 2) / 2,
+    2.5,
+    8,
   );
-  const punchInScale = clamp(1.08 + s.motionEnergy * 0.16, 1.08, 1.24);
-  const maxSilenceGapMs = Math.round(
-    clamp(520 - Math.min(20, s.cutsPerMin) * 10, 260, 520),
-  );
+  const punchInScale = clamp(1.1 + s.motionEnergy * 0.16, 1.1, 1.26);
+  const derivedGap =
+    typeof s.silenceRatio === "number" && s.silenceRatio < 0.14
+      ? 260
+      : 520 - Math.min(20, s.cutsPerMin) * 10;
+  const maxSilenceGapMs = Math.round(clamp(derivedGap, 220, 500));
 
   const baseName =
     opts.llmHint?.name ??
@@ -136,11 +142,17 @@ export function buildBlueprintFromSignals(opts: {
       contrast: Number(contrast.toFixed(2)),
       saturation: Number(saturation.toFixed(2)),
       warmth: Number(warmth.toFixed(2)),
-      vignette: baseId === "warm-podcast" ? 0.24 : baseId === "bold-viral" ? 0.18 : 0.12,
+      vignette: baseId === "warm-podcast" ? 0.26 : baseId === "bold-viral" ? 0.2 : 0.14,
+      // Always apply subtle readability polish beyond raw reference
+      bottomGradient: true,
+      filmGrain: baseId === "warm-podcast" || s.avgContrast > 0.62,
     },
     audio: {
       ...bp.audio,
-      enableSfx: opts.llmHint?.enableSfx ?? s.cutsPerMin >= 10,
+      voiceCleanup: "light",
+      enableSfx: opts.llmHint?.enableSfx ?? s.cutsPerMin >= 8,
+      enableWordSfx: opts.llmHint?.enableSfx ?? s.cutsPerMin >= 10,
+      sfxGainDb: s.cutsPerMin >= 16 ? -14 : -16,
     },
   });
 }
@@ -149,7 +161,7 @@ async function measureSignalsWithFfmpeg(videoPath: string): Promise<ReferenceSig
   const meta = await probeVideo(videoPath);
   const sampleSec = Math.min(45, Math.max(2, meta.durationMs / 1000));
 
-  // 1. Estimate scene cuts via FFmpeg scene score threshold
+  // 1. Estimate scene & punch-zoom cuts via tuned scene score threshold (0.24 catches fast zooms)
   let cutCount = 0;
   try {
     const { stderr } = await runProcess("ffmpeg", [
@@ -159,7 +171,7 @@ async function measureSignalsWithFfmpeg(videoPath: string): Promise<ReferenceSig
       "-i",
       videoPath,
       "-vf",
-      "select='gt(scene,0.28)',showinfo",
+      "select='gt(scene,0.24)',showinfo",
       "-f",
       "null",
       "-",
@@ -168,6 +180,37 @@ async function measureSignalsWithFfmpeg(videoPath: string): Promise<ReferenceSig
     cutCount = matches ? matches.length : 0;
   } catch {
     cutCount = 0;
+  }
+
+  // 1b. Measure speech pacing (dead-air silence ratio) & RMS energy from audio track
+  let silenceRatio: number | undefined;
+  let audioRmsDb: number | undefined;
+  if (meta.hasAudio) {
+    try {
+      const { stderr: silErr } = await runProcess("ffmpeg", [
+        "-hide_banner",
+        "-t",
+        Math.min(35, sampleSec).toFixed(2),
+        "-i",
+        videoPath,
+        "-af",
+        "silencedetect=noise=-32dB:d=0.35,astats=metadata=0:reset=0",
+        "-f",
+        "null",
+        "-",
+      ]);
+      const durMatches = [...silErr.matchAll(/silence_duration:\s*([0-9.]+)/g)];
+      const totalSilence = durMatches.reduce((acc, m) => acc + (Number(m[1]) || 0), 0);
+      silenceRatio = clamp(totalSilence / Math.max(1, Math.min(35, sampleSec)), 0, 1);
+
+      const rmsMatch = silErr.match(/RMS level dB:\s*(-?[0-9.]+)/);
+      if (rmsMatch?.[1]) {
+        const val = Number(rmsMatch[1]);
+        if (Number.isFinite(val)) audioRmsDb = val;
+      }
+    } catch {
+      // Optional signal — keep undefined if audio analysis fails
+    }
   }
 
   // 2. Measure average luma, saturation & RGB warmth via FFmpeg signalstats + colorbalance hint
@@ -223,7 +266,9 @@ async function measureSignalsWithFfmpeg(videoPath: string): Promise<ReferenceSig
   }
 
   const cutsPerMin = clamp((cutCount / Math.max(1, sampleSec)) * 60, 0, 60);
-  const motionEnergy = clamp(cutsPerMin / 28, 0.15, 0.95);
+  const densityBoost =
+    typeof silenceRatio === "number" && silenceRatio < 0.16 ? 0.12 : 0;
+  const motionEnergy = clamp(cutsPerMin / 26 + densityBoost, 0.15, 0.96);
 
   return {
     durationMs: meta.durationMs,
@@ -236,6 +281,12 @@ async function measureSignalsWithFfmpeg(videoPath: string): Promise<ReferenceSig
     avgContrast: Number(avgContrast.toFixed(3)),
     warmth: Number(warmth.toFixed(3)),
     motionEnergy: Number(motionEnergy.toFixed(3)),
+    ...(typeof silenceRatio === "number"
+      ? { silenceRatio: Number(silenceRatio.toFixed(3)) }
+      : {}),
+    ...(typeof audioRmsDb === "number"
+      ? { audioRmsDb: Number(audioRmsDb.toFixed(1)) }
+      : {}),
   };
 }
 
@@ -321,7 +372,15 @@ Measured metrics:
 - avgBrightness (0-1): ${signals.avgBrightness}
 - avgSaturation (0-1): ${signals.avgSaturation}
 - avgContrast (0-1): ${signals.avgContrast}
-- warmth (-0.22 cool .. +0.22 warm): ${signals.warmth}`,
+- warmth (-0.22 cool .. +0.22 warm): ${signals.warmth}${
+          typeof signals.silenceRatio === "number"
+            ? `\n- silenceRatio (0=nonstop punchy .. 1=very quiet): ${signals.silenceRatio}`
+            : ""
+        }${
+          typeof signals.audioRmsDb === "number"
+            ? `\n- audioRmsDb: ${signals.audioRmsDb} dB`
+            : ""
+        }`,
         temperature: 0.3,
       });
       llmHint = StyleMoodInferenceSchema.parse(raw);

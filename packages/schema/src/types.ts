@@ -46,12 +46,44 @@ export const ReframeModeSchema = z.enum([
 export type ReframeMode = z.infer<typeof ReframeModeSchema>;
 
 export const SfxTypeSchema = z.enum([
+  // Transitions / Whooshes (6)
   "whoosh",
-  "pop",
-  "chime",
+  "whip_whoosh",
+  "air_swipe",
+  "low_pass",
+  "reverse_swell",
+  "shutter",
+  // Clicks / Ticks / Tactile UI (6)
   "click",
   "tick",
+  "typewriter",
+  "snap",
+  "ping",
+  "glitch_blip",
+  // Impacts / Hooks (5)
+  "impact_soft",
+  "sub_drop",
+  "boom_tight",
+  "clap_hit",
+  "punch_kick",
+  // Money / Stats / Numbers (5)
+  "coin_ding",
+  "cash_chime",
+  "counter_tick",
+  "chart_pop",
+  "sparkle",
+  // Tension / Risers (5)
+  "riser_short",
+  "riser_air",
+  "glass_shimmer",
+  "pulse_hit",
+  "vinyl_stop",
+  // Editorial Emphasis (5)
+  "pop",
+  "chime",
   "blip",
+  "bell_soft",
+  "thud_soft",
 ]);
 export type SfxType = z.infer<typeof SfxTypeSchema>;
 
