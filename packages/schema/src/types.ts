@@ -17,8 +17,17 @@ export const CaptionAnimationSchema = z.enum([
 ]);
 export type CaptionAnimation = z.infer<typeof CaptionAnimationSchema>;
 
-export const ZoomEasingSchema = z.enum(["spring", "ease-in-out", "ease-out"]);
+export const ZoomEasingSchema = z.enum([
+  "snap-punch",
+  "punch-in-out",
+  "spring",
+  "ease-in-out",
+  "ease-out",
+]);
 export type ZoomEasing = z.infer<typeof ZoomEasingSchema>;
+
+export const VoiceCleanupSchema = z.enum(["off", "light", "strong"]);
+export type VoiceCleanup = z.infer<typeof VoiceCleanupSchema>;
 
 export const ColorPresetSchema = z.enum([
   "natural",
@@ -118,10 +127,13 @@ export const StyleBlueprintSchema = z.object({
     saturation: z.number().min(0).max(2).default(1.08),
     warmth: z.number().min(-0.4).max(0.4).default(0),
     vignette: z.number().min(0).max(0.7).default(0.16),
+    bottomGradient: z.boolean().default(true),
+    filmGrain: z.boolean().default(false),
   }),
   audio: z.object({
     targetLufs: z.number().min(-24).max(-9).default(-14),
     normalize: z.boolean().default(true),
+    voiceCleanup: VoiceCleanupSchema.default("light"),
     enableSfx: z.boolean().default(true),
     enableWordSfx: z.boolean().default(true),
     sfxGainDb: z.number().min(-30).max(-4).default(-14),
@@ -259,6 +271,9 @@ export const EDLPatchSchema = z.object({
   sfxEnabled: z.boolean().optional(),
   wordSfxEnabled: z.boolean().optional(),
   sfxGainDb: z.number().min(-30).max(-8).optional(),
+  voiceCleanup: VoiceCleanupSchema.optional(),
+  bottomGradient: z.boolean().optional(),
+  filmGrain: z.boolean().optional(),
   color: z
     .object({
       preset: ColorPresetSchema.optional(),

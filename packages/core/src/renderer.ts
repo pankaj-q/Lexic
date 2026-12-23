@@ -48,6 +48,7 @@ export async function renderClipToMp4(
         startMs: seg.sourceStartMs,
         endMs: seg.sourceEndMs,
         normalizeAudio: opts.clip.blueprint.audio.normalize,
+        voiceCleanup: opts.clip.blueprint.audio.voiceCleanup ?? "light",
         targetLufs: opts.clip.blueprint.audio.targetLufs,
         fps,
       });

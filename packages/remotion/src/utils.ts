@@ -70,15 +70,50 @@ export function computeZoomScale(
     const duration = Math.max(200, ev.endMs - ev.startMs);
     const localMs = currentMs - ev.startMs;
     const tailMs = ev.endMs - currentMs;
-    const rampInMs = Math.min(340, duration * 0.25);
-    const rampOutMs = Math.min(420, duration * 0.3);
 
-    if (ev.easing === "spring") {
+    if (ev.easing === "snap-punch") {
+      // Senior-editor instant jump-cut zoom: 1-2 frame snap IN, hold tight, 1-2 frame snap OUT
+      const snapInMs = Math.min(48, duration * 0.12);
+      const snapOutMs = Math.min(64, duration * 0.14);
+      const enter =
+        localMs < snapInMs
+          ? interpolate(localMs, [0, snapInMs], [0, 1], {
+              extrapolateLeft: "clamp",
+              extrapolateRight: "clamp",
+              easing: Easing.out(Easing.cubic),
+            })
+          : 1;
+      const exit =
+        tailMs < snapOutMs
+          ? interpolate(tailMs, [0, snapOutMs], [0, 1], {
+              extrapolateLeft: "clamp",
+              extrapolateRight: "clamp",
+              easing: Easing.out(Easing.quad),
+            })
+          : 1;
+      scale = Math.max(scale, 1 + (ev.scale - 1) * enter * exit);
+    } else if (ev.easing === "punch-in-out") {
+      // Fast energetic punch-in + crisp release (great for numbers, hooks & punchlines)
+      const inMs = Math.min(75, duration * 0.16);
+      const outMs = Math.min(130, duration * 0.2);
+      const enter = interpolate(localMs, [0, inMs], [0, 1], {
+        extrapolateLeft: "clamp",
+        extrapolateRight: "clamp",
+        easing: Easing.out(Easing.exp),
+      });
+      const exit = interpolate(tailMs, [0, outMs], [0, 1], {
+        extrapolateLeft: "clamp",
+        extrapolateRight: "clamp",
+        easing: Easing.out(Easing.cubic),
+      });
+      scale = Math.max(scale, 1 + (ev.scale - 1) * Math.min(enter, exit));
+    } else if (ev.easing === "spring") {
+      const rampOutMs = Math.min(180, duration * 0.2);
       const localFrame = Math.max(0, (localMs / 1000) * fps);
       const enter = spring({
         frame: localFrame,
         fps,
-        config: { damping: 14, stiffness: 160, mass: 0.7 },
+        config: { damping: 16, stiffness: 320, mass: 0.45 },
       });
       const exit =
         tailMs < rampOutMs
@@ -90,6 +125,8 @@ export function computeZoomScale(
           : 1;
       scale = Math.max(scale, 1 + (ev.scale - 1) * enter * exit);
     } else if (ev.easing === "ease-in-out") {
+      const rampInMs = Math.min(180, duration * 0.2);
+      const rampOutMs = Math.min(220, duration * 0.24);
       const enter = interpolate(localMs, [0, rampInMs], [0, 1], {
         extrapolateLeft: "clamp",
         extrapolateRight: "clamp",

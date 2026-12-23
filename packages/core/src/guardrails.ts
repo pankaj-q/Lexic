@@ -161,6 +161,15 @@ export function applyEDLPatch(
   if (typeof patch.sfxGainDb === "number") {
     next.blueprint.audio.sfxGainDb = Math.max(-30, Math.min(-8, patch.sfxGainDb));
   }
+  if (patch.voiceCleanup) {
+    next.blueprint.audio.voiceCleanup = patch.voiceCleanup;
+  }
+  if (typeof patch.bottomGradient === "boolean") {
+    next.blueprint.color.bottomGradient = patch.bottomGradient;
+  }
+  if (typeof patch.filmGrain === "boolean") {
+    next.blueprint.color.filmGrain = patch.filmGrain;
+  }
   if (
     typeof patch.sfxEnabled === "boolean" ||
     typeof patch.wordSfxEnabled === "boolean" ||
@@ -246,7 +255,7 @@ export function applyEDLPatch(
       next.zoomEvents = next.zoomEvents.map((z) => ({
         ...z,
         scale: Math.min(1.28, Number((1 + (z.scale - 1) * 1.35).toFixed(3))),
-        easing: "spring",
+        easing: "snap-punch",
       }));
     }
     if (typeof patch.zoom.punchInScale === "number") {

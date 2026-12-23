@@ -135,8 +135,44 @@ export const ShortClip: React.FC<ShortClipProps> = ({
       {color.vignette > 0 && (
         <AbsoluteFill
           style={{
-            background: `radial-gradient(ellipse at center, transparent 48%, rgba(8,9,18,${color.vignette}) 100%)`,
+            background: `radial-gradient(ellipse at center, transparent 46%, rgba(6,7,14,${color.vignette}) 100%)`,
             pointerEvents: "none",
+          }}
+        />
+      )}
+
+      {/* Cinematic bottom dark gradient scrim so captions pop sharply on bright outfits/backgrounds */}
+      {color.bottomGradient !== false && (
+        <AbsoluteFill
+          style={{
+            background:
+              "linear-gradient(to top, rgba(6,7,16,0.84) 0%, rgba(6,7,16,0.48) 24%, rgba(6,7,16,0.12) 44%, transparent 60%)",
+            pointerEvents: "none",
+            zIndex: 12,
+          }}
+        />
+      )}
+
+      {/* Subtle top edge depth gradient */}
+      <AbsoluteFill
+        style={{
+          background:
+            "linear-gradient(to bottom, rgba(6,7,16,0.3) 0%, transparent 18%)",
+          pointerEvents: "none",
+          zIndex: 12,
+        }}
+      />
+
+      {/* Optional subtle editorial film grain overlay (zero external downloads) */}
+      {color.filmGrain && (
+        <AbsoluteFill
+          style={{
+            opacity: 0.08,
+            mixBlendMode: "overlay",
+            backgroundImage:
+              "url(\"data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")",
+            pointerEvents: "none",
+            zIndex: 14,
           }}
         />
       )}

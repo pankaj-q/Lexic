@@ -13,6 +13,7 @@ import type {
 import { loadConfigFromEnv, type LexicConfig } from "./config.js";
 import {
   interpretCommand,
+  proofreadCaptionWords,
   selectClipsAndDirect,
   transliterateCaptionWords,
 } from "./director.js";
@@ -199,10 +200,11 @@ export class Lexic {
               })
             : c.reframeTrack;
 
-          const captionWords =
-            job.language === "hinglish" || job.language === "hi"
-              ? await transliterateCaptionWords(c.captionWords, job.language, llm)
-              : c.captionWords;
+          const captionWords = await proofreadCaptionWords(
+            c.captionWords,
+            job.language,
+            llm,
+          );
 
           return { ...c, reframeTrack, captionWords };
         }),

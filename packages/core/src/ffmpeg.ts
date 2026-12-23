@@ -157,12 +157,49 @@ export async function chunkAudioIfNeeded(
   }));
 }
 
+export function buildVoiceAudioFilter(opts: {
+  voiceCleanup?: "off" | "light" | "strong";
+  normalizeAudio?: boolean;
+  targetLufs?: number;
+}): string | null {
+  const filters: string[] = [];
+  const cleanup = opts.voiceCleanup ?? "light";
+
+  if (cleanup === "light") {
+    // Clean podcast voice chain: remove rumble/AC hum, gentle adaptive denoise, subtle presence EQ & leveling
+    filters.push(
+      "highpass=f=85",
+      "afftdn=nr=10:nf=-28:tn=1",
+      "equalizer=f=3200:t=q:w=1.2:g=2.5",
+      "acompressor=threshold=-20dB:ratio=2.8:attack=12:release=140:makeup=2",
+    );
+  } else if (cleanup === "strong") {
+    // Stronger cleanup for noisy cafe/fan/outdoor talking-head recordings
+    filters.push(
+      "highpass=f=100",
+      "afftdn=nr=18:nf=-22:tn=1",
+      "equalizer=f=220:t=q:w=1.0:g=-2",
+      "equalizer=f=3200:t=q:w=1.2:g=3.2",
+      "acompressor=threshold=-22dB:ratio=3.5:attack=10:release=120:makeup=3",
+    );
+  }
+
+  if (opts.normalizeAudio !== false) {
+    filters.push(
+      `loudnorm=I=${opts.targetLufs ?? -14}:TP=-1.5:LRA=${cleanup === "strong" ? 9 : 11}`,
+    );
+  }
+
+  return filters.length > 0 ? filters.join(",") : null;
+}
+
 export async function createClipSlice(opts: {
   sourceVideoPath: string;
   outPath: string;
   startMs: number;
   endMs: number;
   normalizeAudio?: boolean;
+  voiceCleanup?: "off" | "light" | "strong";
   targetLufs?: number;
   fps?: number;
 }): Promise<string> {
@@ -191,8 +228,13 @@ export async function createClipSlice(opts: {
     "+faststart",
   ];
 
-  if (opts.normalizeAudio !== false) {
-    args.push("-af", `loudnorm=I=${opts.targetLufs ?? -14}:TP=-1.5:LRA=11`);
+  const audioFilter = buildVoiceAudioFilter({
+    voiceCleanup: opts.voiceCleanup,
+    normalizeAudio: opts.normalizeAudio,
+    targetLufs: opts.targetLufs,
+  });
+  if (audioFilter) {
+    args.push("-af", audioFilter);
   }
 
   args.push("-c:a", "aac", "-b:a", "160k", "-ar", "48000", opts.outPath);

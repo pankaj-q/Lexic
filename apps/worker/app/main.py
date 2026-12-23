@@ -146,10 +146,16 @@ async def transcribe_audio(
     return {"text": str(result.get("text", "")).strip()}
 
 
-@app.post("/reframe", dependencies=[Depends(verify_worker_key)])
-def reframe(req: ReframeRequest):
-    path = resolve_allowed_video(req.video_path)
+MAX_PROXY_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB tiny proxy video cap
+ALLOWED_VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".webm"}
 
+
+def run_reframe_on_file(
+    path: Path,
+    start_ms: int = 0,
+    end_ms: int = 0,
+    sample_interval_ms: int = 500,
+):
     try:
         import cv2  # type: ignore
     except ImportError as exc:
@@ -165,9 +171,9 @@ def reframe(req: ReframeRequest):
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
     total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
     duration_ms = int((total_frames / fps) * 1000) if fps > 0 else 0
-    start_ms = max(0, req.start_ms)
-    end_ms = req.end_ms if req.end_ms > start_ms else duration_ms
-    step_ms = max(250, req.sample_interval_ms)
+    s_ms = max(0, start_ms)
+    e_ms = end_ms if end_ms > s_ms else duration_ms
+    step_ms = max(250, sample_interval_ms)
 
     mp_detector = None
     try:
@@ -175,7 +181,7 @@ def reframe(req: ReframeRequest):
 
         mp_detector = mp.solutions.face_detection.FaceDetection(
             model_selection=1,
-            min_detection_confidence=0.5,
+            min_detection_confidence=0.45,
         )
     except Exception:
         mp_detector = None
@@ -188,10 +194,10 @@ def reframe(req: ReframeRequest):
 
     keyframes = []
     max_faces_seen = 0
-    t_ms = start_ms
+    t_ms = s_ms
 
     try:
-        while t_ms <= end_ms:
+        while t_ms <= e_ms:
             cap.set(cv2.CAP_PROP_POS_MSEC, float(t_ms))
             ok, frame = cap.read()
             if not ok or frame is None:
@@ -214,20 +220,21 @@ def reframe(req: ReframeRequest):
                     )
                     box = best.location_data.relative_bounding_box
                     cx = float(box.xmin + box.width * 0.5)
-                    cy = float(box.ymin + box.height * 0.42)
+                    # Lock eyes slightly above center (editorial upper-third headroom)
+                    cy = float(box.ymin + box.height * 0.36)
             elif haar is not None:
                 gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-                boxes = haar.detectMultiScale(gray, 1.1, 4, minSize=(40, 40))
+                boxes = haar.detectMultiScale(gray, 1.1, 4, minSize=(32, 32))
                 faces_found = len(boxes)
                 if faces_found > 0:
                     x, y, bw, bh = max(boxes, key=lambda b: b[2] * b[3])
                     cx = float((x + bw * 0.5) / max(1, w))
-                    cy = float((y + bh * 0.42) / max(1, h))
+                    cy = float((y + bh * 0.36) / max(1, h))
 
             max_faces_seen = max(max_faces_seen, faces_found)
             keyframes.append(
                 {
-                    "timeline_ms": int(t_ms - start_ms),
+                    "timeline_ms": int(t_ms - s_ms),
                     "cx": round(min(0.85, max(0.15, cx)), 3),
                     "cy": round(min(0.75, max(0.2, cy)), 3),
                 }
@@ -243,6 +250,32 @@ def reframe(req: ReframeRequest):
         "speaker_count_estimate": max_faces_seen,
         "detector": "mediapipe" if mp_detector is not None else "opencv-haar",
     }
+
+
+@app.post("/reframe", dependencies=[Depends(verify_worker_key)])
+def reframe(req: ReframeRequest):
+    path = resolve_allowed_video(req.video_path)
+    return run_reframe_on_file(path, req.start_ms, req.end_ms, req.sample_interval_ms)
+
+
+@app.post("/reframe-upload", dependencies=[Depends(verify_worker_key)])
+async def reframe_upload(video: UploadFile = File(...)):
+    suffix = Path(video.filename or "proxy.mp4").suffix.lower() or ".mp4"
+    if suffix not in ALLOWED_VIDEO_EXTS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported video format '{suffix}'.",
+        )
+    data = await video.read(MAX_PROXY_UPLOAD_BYTES + 1)
+    if len(data) == 0:
+        raise HTTPException(status_code=400, detail="Empty proxy video.")
+    if len(data) > MAX_PROXY_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Proxy video exceeds 25 MB limit.")
+
+    with tempfile.NamedTemporaryFile(suffix=suffix, delete=True) as tmp:
+        tmp.write(data)
+        tmp.flush()
+        return run_reframe_on_file(Path(tmp.name), 0, 0, 500)
 
 
 @app.post("/analyze-style", dependencies=[Depends(verify_worker_key)])

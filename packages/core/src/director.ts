@@ -38,7 +38,7 @@ const DirectorClipSuggestionSchema = z.object({
         offsetStartMs: z.number().min(0),
         offsetEndMs: z.number().positive(),
         scale: z.number().min(1.0).max(1.35).optional(),
-        easing: z.enum(["spring", "ease-in-out", "ease-out"]).optional(),
+        easing: z.enum(["snap-punch", "punch-in-out", "spring", "ease-in-out", "ease-out"]).optional(),
         reason: z.string().optional(),
       }),
     )
@@ -72,15 +72,16 @@ function formatTranscriptForPrompt(transcript: TranscriptResult): string {
 
 function buildAutoZooms(durationMs: number, blueprint: StyleBlueprint): ZoomEvent[] {
   const events: ZoomEvent[] = [];
-  const stepMs = Math.max(6500, Math.round(60000 / Math.max(1, blueprint.camera.zoomsPerMin)));
+  const stepMs = Math.max(5800, Math.round(60000 / Math.max(1, blueprint.camera.zoomsPerMin)));
+  const isCalm = blueprint.id === "clean-studio";
   let idx = 1;
-  for (let t = 1400; t + 2800 < durationMs; t += stepMs) {
+  for (let t = 1200; t + 2400 < durationMs; t += stepMs) {
     events.push({
       id: `z_${idx}`,
       startMs: t,
-      endMs: Math.min(durationMs - 500, t + 3200),
+      endMs: Math.min(durationMs - 400, t + (idx % 2 === 1 ? 2600 : 2200)),
       scale: idx % 2 === 1 ? blueprint.camera.punchInScale : blueprint.camera.slowZoomScale,
-      easing: idx % 2 === 1 ? "spring" : "ease-in-out",
+      easing: isCalm ? "ease-out" : idx % 2 === 1 ? "snap-punch" : "punch-in-out",
       reason: idx === 1 ? "hook_emphasis" : "retention_push",
     });
     idx += 1;
@@ -175,7 +176,7 @@ Return STRICT JSON with schema:
       "scores": { "hook": 0-10, "clarity": 0-10, "retention": 0-10, "intentMatch": 0-10 },
       "emphasisWords": ["up to 8 high-impact words from this clip"],
       "zoomCuesMs": [
-        { "offsetStartMs": number, "offsetEndMs": number, "scale": 1.08-1.22, "easing": "spring"|"ease-in-out"|"ease-out", "reason": "hook|stat|punchline" }
+        { "offsetStartMs": number, "offsetEndMs": number, "scale": 1.12-1.26, "easing": "snap-punch"|"punch-in-out"|"spring"|"ease-in-out"|"ease-out", "reason": "hook|stat|punchline" }
       ]
     }
   ]
@@ -183,7 +184,7 @@ Return STRICT JSON with schema:
 Rules:
 - Respect video duration: 0 <= startMs < endMs <= ${opts.sourceDurationMs}.
 - Clips must not heavily overlap.
-- Use 2 to 5 tasteful zoom cues per clip anchored to key hooks/punchlines (never frantic).
+- Use 3 to 6 crisp zoom cues per clip anchored to key hooks/stats/punchlines. Prefer "snap-punch" (instant 1-2 frame jump-zoom) and "punch-in-out" over slow gradual ramps for talking-head energy.
 - Handle English, Hindi, and Hinglish naturally.`;
 
   const user = `User intent command: "${opts.prompt || "Pick the strongest standalone podcast hooks with crisp pacing."}"
@@ -216,7 +217,7 @@ ${formattedTranscript}`;
               startMs: z.offsetStartMs,
               endMs: z.offsetEndMs,
               scale: z.scale ?? bp.camera.punchInScale,
-              easing: z.easing ?? "spring",
+              easing: z.easing ?? "snap-punch",
               reason: z.reason ?? "emphasis",
             }))
           : buildAutoZooms(dur, bp);
@@ -365,6 +366,32 @@ function heuristicCommandPatch(command: string): EDLPatch {
     patch.tightenSilence = true;
   }
 
+  if (
+    lower.includes("strong noise") ||
+    lower.includes("heavy noise") ||
+    lower.includes("remove background noise") ||
+    lower.includes("remove noise") ||
+    lower.includes("clean voice")
+  ) {
+    patch.voiceCleanup = "strong";
+  } else if (lower.includes("studio voice") || lower.includes("light cleanup") || lower.includes("voice improve")) {
+    patch.voiceCleanup = "light";
+  } else if (lower.includes("raw audio") || lower.includes("no noise removal") || lower.includes("original voice")) {
+    patch.voiceCleanup = "off";
+  }
+
+  if (lower.includes("no gradient") || lower.includes("remove gradient")) {
+    patch.bottomGradient = false;
+  } else if (lower.includes("bottom gradient") || lower.includes("add gradient")) {
+    patch.bottomGradient = true;
+  }
+
+  if (lower.includes("no grain") || lower.includes("remove grain")) {
+    patch.filmGrain = false;
+  } else if (lower.includes("film grain") || lower.includes("add grain")) {
+    patch.filmGrain = true;
+  }
+
   return EDLPatchSchema.parse(patch);
 }
 
@@ -408,6 +435,9 @@ Only include fields the user asked to change. Schema:
   "sfxEnabled": boolean,
   "wordSfxEnabled": boolean (subtle click/tick/blip/pop sounds on important emphasized words),
   "sfxGainDb": -30..-8 (subtle default -14, softer/minimal -20),
+  "voiceCleanup": "off"|"light"|"strong" (podcast background noise removal & vocal EQ),
+  "bottomGradient": boolean (dark gradient scrim under captions for readability),
+  "filmGrain": boolean,
   "color": {
     "preset": "natural"|"crisp-contrast"|"warm-podcast"|"cool-studio"|"bw-punch",
     "brightness": 0.6..1.5,
@@ -438,25 +468,31 @@ User command: "${command}"`;
   }
 }
 
-export async function transliterateCaptionWords(
+export async function proofreadCaptionWords(
   words: CaptionWord[],
   targetLanguage: LanguageMode,
   llm: LLMClient | null,
 ): Promise<CaptionWord[]> {
-  if (!llm || words.length === 0 || (targetLanguage !== "hinglish" && targetLanguage !== "hi")) {
+  if (!llm || words.length === 0) {
     return words;
   }
 
-  const system =
+  const langRule =
     targetLanguage === "hinglish"
-      ? `Convert each caption token to natural Romanized Hinglish (Latin letters). Keep English words in English and Hindi Devanagari words transliterated cleanly. Return JSON: { "words": ["..."] } with EXACTLY ${words.length} entries in the same order.`
-      : `Convert each caption token to natural Hindi in Devanagari script (keep numbers/brand names readable). Return JSON: { "words": ["..."] } with EXACTLY ${words.length} entries in the same order.`;
+      ? "Convert/clean every token into natural Romanized Hinglish (Latin letters). Fix any Urdu/Arabic script or garbled Hindi ASR errors. Keep English words in clean English."
+      : targetLanguage === "hi"
+        ? "Clean every token into natural Hindi in pure Devanagari script (fix any Urdu/Arabic script hallucinations or misheard syllables). Keep numbers and brand names crisp and readable."
+        : "Fix misheard speech-to-text words, proper nouns, punctuation, and numeric formatting (e.g., 'billion', '90%') while keeping the spoken meaning identical.";
+
+  const system = `You are a senior short-video caption proofreader.
+${langRule}
+Return STRICT JSON: { "words": ["..."] } with EXACTLY ${words.length} entries in the exact same order (1-to-1 token alignment so timing stays synced).`;
 
   try {
     const raw = await llm.completeJson({
       system,
       user: JSON.stringify({ words: words.map((w) => w.text) }),
-      temperature: 0.1,
+      temperature: 0.05,
     });
     const parsed = z.object({ words: z.array(z.string()) }).parse(raw);
     if (parsed.words.length !== words.length) return words;
@@ -467,4 +503,15 @@ export async function transliterateCaptionWords(
   } catch {
     return words;
   }
+}
+
+export async function transliterateCaptionWords(
+  words: CaptionWord[],
+  targetLanguage: LanguageMode,
+  llm: LLMClient | null,
+): Promise<CaptionWord[]> {
+  if (targetLanguage !== "hinglish" && targetLanguage !== "hi") {
+    return words;
+  }
+  return proofreadCaptionWords(words, targetLanguage, llm);
 }

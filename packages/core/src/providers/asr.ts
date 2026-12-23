@@ -10,6 +10,25 @@ function mapWhisperLang(mode: LanguageMode): string | undefined {
   return undefined;
 }
 
+function getWhisperModelForLanguage(mode: LanguageMode): string {
+  const override = process.env.GROQ_ASR_MODEL?.trim();
+  if (override) return override;
+  // Full whisper-large-v3 is significantly more accurate on Hindi/Devanagari & code-switched Hinglish
+  return mode === "hi" || mode === "hinglish"
+    ? "whisper-large-v3"
+    : "whisper-large-v3-turbo";
+}
+
+function getWhisperPromptForLanguage(mode: LanguageMode): string {
+  if (mode === "hi") {
+    return "यह एक हिंदी पॉडकास्ट और टॉकिंग-हेड वीडियो है। सभी हिंदी शब्द स्पष्ट देवनागरी लिपि में लिखें।";
+  }
+  if (mode === "hinglish") {
+    return "Yeh ek Hinglish podcast hai jisme Hindi aur English mix hai. Roman script use karo, jaise: sach bataun toh 90% creators yahi galti karte hain.";
+  }
+  return "Clear podcast and talking-head interview with crisp punctuation, brands, and numbers.";
+}
+
 async function transcribeWithGroq(
   videoPath: string,
   workDir: string,
@@ -25,13 +44,18 @@ async function transcribeWithGroq(
   let detectedLang = language === "hi" ? "hi" : "en";
   let totalDurationMs = 0;
 
+  const whisperModel = getWhisperModelForLanguage(language);
+  const promptHint = getWhisperPromptForLanguage(language);
+
   for (const chunk of chunks) {
     const buffer = await fs.readFile(chunk.path);
     const form = new FormData();
     form.append("file", new Blob([buffer], { type: "audio/mpeg" }), path.basename(chunk.path));
-    form.append("model", "whisper-large-v3-turbo");
+    form.append("model", whisperModel);
     form.append("response_format", "verbose_json");
     form.append("timestamp_granularities[]", "word");
+    form.append("temperature", "0");
+    form.append("prompt", promptHint);
     const langHint = mapWhisperLang(language);
     if (langHint) form.append("language", langHint);
 
@@ -71,7 +95,7 @@ async function transcribeWithGroq(
     durationMs: totalDurationMs,
     text: fullTexts.join(" "),
     words: allWords,
-    provider: "groq-whisper:large-v3-turbo",
+    provider: `groq-whisper:${whisperModel}`,
   };
 }
 

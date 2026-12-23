@@ -6,6 +6,8 @@ import { chunkCaptionWords } from "./utils.js";
 const FONT_STACK =
   "'Plus Jakarta Sans', 'Noto Sans Devanagari', 'Kohinoor Devanagari', 'Inter', system-ui, sans-serif";
 
+const HAS_DEVANAGARI_RE = /[\u0900-\u097F]/;
+
 interface CaptionsLayerProps {
   words: CaptionWord[];
   blueprint: StyleBlueprint;
@@ -34,41 +36,46 @@ export const CaptionsLayer: React.FC<CaptionsLayerProps> = ({
       ? spring({
           frame: chunkFrame,
           fps,
-          config: { damping: 12, stiffness: 220, mass: 0.6 },
+          config: { damping: 14, stiffness: 300, mass: 0.45 },
         })
-      : interpolate(chunkFrame, [0, 8], [0, 1], {
+      : interpolate(chunkFrame, [0, 6], [0, 1], {
           extrapolateLeft: "clamp",
           extrapolateRight: "clamp",
         });
 
   const translateY =
     captions.animation === "fade-rise"
-      ? interpolate(chunkEnter, [0, 1], [18, 0])
+      ? interpolate(chunkEnter, [0, 1], [22, 0])
       : 0;
   const containerScale =
     captions.animation === "spring-pop"
-      ? interpolate(chunkEnter, [0, 1], [0.88, 1])
+      ? interpolate(chunkEnter, [0, 1], [0.92, 1])
       : 1;
 
-  const textShadow = captions.shadow
-    ? captions.strokePx > 0
-      ? `0 6px 24px rgba(0,0,0,0.55), 0 2px 0 ${captions.colors.outline}`
-      : "0 4px 18px rgba(0,0,0,0.5)"
+  const isDevanagariChunk = activeChunk.words.some((w) =>
+    HAS_DEVANAGARI_RE.test(w.text),
+  );
+  const isBoldViral = captions.presetId === "bold-viral";
+
+  const baseShadow = captions.shadow
+    ? isBoldViral
+      ? `0 10px 28px rgba(0,0,0,0.72), 0 4px 0 ${captions.colors.outline}`
+      : "0 8px 24px rgba(0,0,0,0.65)"
     : "none";
 
   return (
     <div
       style={{
         position: "absolute",
-        left: "6%",
-        right: "6%",
+        left: "5%",
+        right: "5%",
         top: `${captions.positionYPercent}%`,
         transform: `translateY(-50%) translateY(${translateY}px) scale(${containerScale})`,
         display: "flex",
         justifyContent: "center",
         pointerEvents: "none",
-        zIndex: 20,
-        opacity: Math.min(1, chunkEnter + 0.15),
+        zIndex: 22,
+        opacity: Math.min(1, chunkEnter + 0.2),
       }}
     >
       <div
@@ -77,41 +84,62 @@ export const CaptionsLayer: React.FC<CaptionsLayerProps> = ({
           flexWrap: "wrap",
           justifyContent: "center",
           alignItems: "center",
-          gap: captions.presetId === "bold-viral" ? "10px 16px" : "8px 12px",
-          maxWidth: "92%",
-          padding: captions.colors.pillBg ? "14px 26px" : "6px 12px",
-          borderRadius: captions.colors.pillBg ? 26 : 0,
+          gap: isBoldViral ? "12px 20px" : "10px 14px",
+          maxWidth: "94%",
+          padding: captions.colors.pillBg
+            ? isDevanagariChunk
+              ? "18px 30px"
+              : "14px 28px"
+            : "8px 14px",
+          borderRadius: captions.colors.pillBg ? 28 : 0,
           backgroundColor: captions.colors.pillBg ?? "transparent",
-          backdropFilter: captions.colors.pillBg ? "blur(10px)" : undefined,
+          backdropFilter: captions.colors.pillBg ? "blur(14px)" : undefined,
+          border: captions.colors.pillBg
+            ? "1.5px solid rgba(255,255,255,0.14)"
+            : undefined,
           boxShadow: captions.colors.pillBg
-            ? "0 14px 36px rgba(0,0,0,0.32)"
+            ? "0 18px 44px rgba(0,0,0,0.45)"
             : undefined,
           textAlign: "center",
-          lineHeight: 1.18,
+          // Generous line-height for Devanagari matras so vowels never clip
+          lineHeight: isDevanagariChunk ? 1.32 : 1.16,
           fontFamily: FONT_STACK,
           fontWeight: captions.fontWeight,
-          fontSize: captions.fontSizePx,
-          letterSpacing: captions.presetId === "bold-viral" ? "-0.02em" : "-0.01em",
+          fontSize: isDevanagariChunk
+            ? Math.round(captions.fontSizePx * 1.04)
+            : captions.fontSizePx,
+          letterSpacing: isDevanagariChunk
+            ? "0em"
+            : isBoldViral
+              ? "-0.025em"
+              : "-0.012em",
         }}
       >
         {activeChunk.words.map((word, idx) => {
           const isCurrent =
             currentMs >= word.startMs - 40 && currentMs <= word.endMs + 90;
+          const isHero = word.emphasis || isCurrent;
           const wordFrame = Math.max(
             0,
             ((currentMs - word.startMs) / 1000) * fps,
           );
-          const popScale =
-            isCurrent && captions.animation === "spring-pop"
-              ? interpolate(
-                  spring({
-                    frame: wordFrame,
-                    fps,
-                    config: { damping: 10, stiffness: 280, mass: 0.5 },
-                  }),
-                  [0, 1],
-                  [1, 1.12],
-                )
+          const popSpring = spring({
+            frame: wordFrame,
+            fps,
+            config: { damping: 12, stiffness: 320, mass: 0.42 },
+          });
+
+          // Senior-editor hero word sizing: active / emphasis words pop decisively larger
+          const popScale = isCurrent
+            ? captions.animation === "spring-pop"
+              ? interpolate(popSpring, [0, 1], [0.96, isBoldViral ? 1.24 : 1.12])
+              : isBoldViral
+                ? 1.16
+                : 1.08
+            : word.emphasis
+              ? isBoldViral
+                ? 1.08
+                : 1.03
               : 1;
 
           const color = isCurrent
@@ -120,32 +148,48 @@ export const CaptionsLayer: React.FC<CaptionsLayerProps> = ({
               ? captions.colors.emphasis
               : captions.colors.base;
 
-          const displayText = captions.uppercase
-            ? word.text.toUpperCase()
-            : word.text;
+          const displayText =
+            captions.uppercase && !HAS_DEVANAGARI_RE.test(word.text)
+              ? word.text.toUpperCase()
+              : word.text;
 
           const showHighlightPill =
-            isCurrent && captions.animation === "highlight-slide";
+            isCurrent && (captions.animation === "highlight-slide" || (isBoldViral && word.emphasis));
+
+          const activeGlow =
+            isCurrent && !showHighlightPill
+              ? `, 0 0 26px ${captions.colors.active}88`
+              : "";
 
           return (
             <span
               key={`${word.startMs}-${idx}`}
               style={{
                 display: "inline-block",
-                color: showHighlightPill ? "#1A120A" : color,
+                color: showHighlightPill ? "#111022" : color,
                 backgroundColor: showHighlightPill
                   ? captions.colors.active
                   : "transparent",
-                padding: showHighlightPill ? "2px 12px" : "0 2px",
-                borderRadius: showHighlightPill ? 12 : 0,
+                padding: showHighlightPill
+                  ? isDevanagariChunk
+                    ? "6px 16px"
+                    : "4px 14px"
+                  : "0 3px",
+                borderRadius: showHighlightPill ? 16 : 0,
+                boxShadow: showHighlightPill
+                  ? `0 10px 28px ${captions.colors.active}66`
+                  : undefined,
+                fontWeight: isHero ? 900 : captions.fontWeight,
                 transform: `scale(${popScale})`,
                 WebkitTextStroke:
                   captions.strokePx > 0 && !showHighlightPill
-                    ? `${captions.strokePx}px ${captions.colors.outline}`
+                    ? `${Math.max(captions.strokePx, isBoldViral ? 8 : captions.strokePx)}px ${captions.colors.outline}`
                     : undefined,
                 paintOrder: "stroke fill",
-                textShadow: showHighlightPill ? "none" : textShadow,
-                transition: "color 90ms linear",
+                textShadow: showHighlightPill
+                  ? "none"
+                  : `${baseShadow}${activeGlow}`,
+                transition: "color 75ms linear",
               }}
             >
               {displayText}
