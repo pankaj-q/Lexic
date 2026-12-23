@@ -12,6 +12,7 @@ import type {
 } from "@lexic/schema";
 import { loadConfigFromEnv, type LexicConfig } from "./config.js";
 import {
+  type BrollImageInput,
   interpretCommand,
   proofreadCaptionWords,
   selectClipsAndDirect,
@@ -30,6 +31,7 @@ import {
 import { extractReferenceStyle } from "./reference.js";
 import { analyzeReframeTrack } from "./reframe.js";
 import { renderClipToMp4, type RenderClipResult } from "./renderer.js";
+import { enrichClipsWithUnsplash } from "./stock.js";
 import { LexicStore } from "./store.js";
 
 export interface ProcessVideoInput {
@@ -42,6 +44,7 @@ export interface ProcessVideoInput {
   presetId?: PresetId;
   language?: LanguageMode;
   clipCountTarget?: number;
+  brollImages?: BrollImageInput[];
   jobId?: string;
   onProgress?: (job: JobRecord) => void;
 }
@@ -173,8 +176,13 @@ export class Lexic {
         blueprint: activeBlueprint,
         language: job.language,
         clipCountTarget: job.clipCountTarget,
+        brollImages: input.brollImages,
         llm,
       });
+
+      if (this.config.stock?.unsplashAccessKey) {
+        clips = await enrichClipsWithUnsplash(clips, this.config.stock.unsplashAccessKey);
+      }
 
       job = await this.updateJob(
         job,

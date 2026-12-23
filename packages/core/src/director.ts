@@ -21,6 +21,12 @@ import {
 import type { LLMClient } from "./providers/llm.js";
 import { planSfxEvents } from "./sfx.js";
 
+export interface BrollImageInput {
+  id: string;
+  name: string;
+  url: string;
+}
+
 const DirectorClipSuggestionSchema = z.object({
   title: z.string().min(1),
   hookReason: z.string().min(1),
@@ -36,12 +42,16 @@ const DirectorClipSuggestionSchema = z.object({
   visualCues: z
     .array(
       z.object({
-        type: z.enum(["stat-card", "quote-card", "concept-card"]).default("stat-card"),
+        type: z
+          .enum(["stat-card", "quote-card", "concept-card", "image-cutaway"])
+          .default("stat-card"),
         offsetStartMs: z.number().min(0),
         offsetEndMs: z.number().positive(),
         headline: z.string().min(1).max(48),
         sublabel: z.string().max(100).optional(),
         layout: z.enum(["fullscreen", "top-card"]).optional(),
+        imageId: z.string().optional(),
+        stockQuery: z.string().max(80).optional(),
       }),
     )
     .default([]),
@@ -136,6 +146,167 @@ export function buildAutoVisualCues(
   return cues;
 }
 
+const IMAGE_STOP_WORDS = new Set([
+  "the",
+  "and",
+  "for",
+  "with",
+  "img",
+  "image",
+  "photo",
+  "pic",
+  "picture",
+  "screenshot",
+  "screen",
+  "shot",
+  "snap",
+  "file",
+  "copy",
+  "final",
+  "edited",
+  "new",
+]);
+
+function imageLabelTokens(name: string): string[] {
+  return name
+    .toLowerCase()
+    .replace(/\.[^.]+$/, "")
+    .split(/[^a-z0-9\p{L}\p{N}]+/u)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 3 && !IMAGE_STOP_WORDS.has(t));
+}
+
+function overlapsExistingCue(
+  cues: VisualCue[],
+  startMs: number,
+  endMs: number,
+  bufferMs = 900,
+): boolean {
+  return cues.some(
+    (c) => startMs < c.endMs + bufferMs && endMs > c.startMs - bufferMs,
+  );
+}
+
+/**
+ * Ensures every user-uploaded B-roll photo is tastefully integrated into the clip
+ * (keyword-matched to speech first, then evenly placed on strong emphasis beats).
+ */
+export function attachUserImagesToVisualCues(
+  existingCues: VisualCue[],
+  brollImages: BrollImageInput[] | undefined,
+  captionWords: CaptionWord[],
+  durationMs: number,
+  blueprint: StyleBlueprint,
+): VisualCue[] {
+  if (!brollImages || brollImages.length === 0 || durationMs < 4500) {
+    return existingCues;
+  }
+
+  const cues = [...existingCues];
+  const usedIds = new Set(cues.map((c) => c.imageId).filter(Boolean));
+  const pending = brollImages.filter((img) => !usedIds.has(img.id));
+  if (pending.length === 0) return cues;
+
+  const accent = blueprint.captions.colors.active;
+  const minStart = 2000;
+  const maxEnd = Math.max(minStart + 1600, durationMs - 1400);
+  const usableSpan = Math.max(1800, maxEnd - minStart);
+  const idealDur = Math.min(2700, Math.max(1800, Math.round(usableSpan / (pending.length + 1))));
+
+  pending.forEach((img, idx) => {
+    const cleanLabel = img.name.trim().slice(0, 40) || "Key Visual";
+    const tokens = imageLabelTokens(img.name);
+    let chosenStart: number | null = null;
+    let sublabel = "";
+
+    // 1. Try matching filename keywords directly to spoken words
+    if (tokens.length > 0 && captionWords.length > 0) {
+      for (let wi = 0; wi < captionWords.length; wi++) {
+        const w = captionWords[wi]!;
+        if (w.startMs < minStart || w.startMs + 1600 > maxEnd) continue;
+        const norm = w.text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+        if (!norm) continue;
+        if (tokens.some((tok) => norm.includes(tok) || tok.includes(norm))) {
+          const s = Math.max(minStart, Math.round(w.startMs - 120));
+          const e = Math.min(maxEnd, s + idealDur);
+          if (!overlapsExistingCue(cues, s, e, 1000)) {
+            chosenStart = s;
+            sublabel = captionWords
+              .slice(Math.max(0, wi - 1), Math.min(captionWords.length, wi + 4))
+              .map((x) => x.text)
+              .join(" ")
+              .slice(0, 68);
+            break;
+          }
+        }
+      }
+    }
+
+    // 2. Fallback: evenly space across open beats of the clip (preferring emphasis words)
+    if (chosenStart === null) {
+      const targetMs = Math.round(
+        minStart + ((idx + 1) / (pending.length + 1)) * Math.max(0, usableSpan - idealDur),
+      );
+      const emphasisNear = captionWords.find(
+        (w) =>
+          w.emphasis &&
+          w.startMs >= minStart &&
+          w.startMs + idealDur <= maxEnd &&
+          Math.abs(w.startMs - targetMs) <= 2800 &&
+          !overlapsExistingCue(cues, w.startMs - 80, w.startMs + idealDur, 900),
+      );
+      if (emphasisNear) {
+        chosenStart = Math.round(Math.max(minStart, emphasisNear.startMs - 80));
+      } else {
+        const candidates = [0, 2600, -2600, 5000, -5000, 7500, -7500];
+        for (const offset of candidates) {
+          const s = Math.round(Math.min(maxEnd - idealDur, Math.max(minStart, targetMs + offset)));
+          if (!overlapsExistingCue(cues, s, s + idealDur, 900)) {
+            chosenStart = s;
+            break;
+          }
+        }
+      }
+      if (chosenStart === null) {
+        // Still show user photo by replacing nearest non-image cue if clip is packed
+        const replaceableIdx = cues.findIndex((c) => c.type !== "image-cutaway");
+        if (replaceableIdx >= 0) {
+          const old = cues[replaceableIdx]!;
+          cues[replaceableIdx] = {
+            ...old,
+            type: "image-cutaway",
+            headline: cleanLabel,
+            sublabel: old.sublabel || "",
+            layout: "fullscreen",
+            imageId: img.id,
+            imageUrl: img.url,
+          };
+          return;
+        }
+        chosenStart = Math.round(Math.min(maxEnd - 1500, Math.max(minStart, targetMs)));
+      }
+    }
+
+    const endMs = Math.min(maxEnd, chosenStart + idealDur);
+    if (endMs - chosenStart >= 1100) {
+      cues.push({
+        id: `vc_img_${img.id.slice(-6)}`,
+        type: "image-cutaway",
+        startMs: chosenStart,
+        endMs,
+        headline: cleanLabel,
+        sublabel,
+        accentColor: accent,
+        layout: "fullscreen",
+        imageId: img.id,
+        imageUrl: img.url,
+      });
+    }
+  });
+
+  return cues.sort((a, b) => a.startMs - b.startMs);
+}
+
 function buildAutoZooms(durationMs: number, blueprint: StyleBlueprint): ZoomEvent[] {
   const events: ZoomEvent[] = [];
   const stepMs = Math.max(5800, Math.round(60000 / Math.max(1, blueprint.camera.zoomsPerMin)));
@@ -164,6 +335,7 @@ function buildHeuristicClips(opts: {
   blueprint?: StyleBlueprint;
   language: LanguageMode;
   clipCountTarget: number;
+  brollImages?: BrollImageInput[];
 }): ClipEDL[] {
   const totalMs = Math.max(5000, opts.sourceDurationMs);
   const targetLenMs = totalMs < 45000 ? totalMs : Math.min(45000, Math.max(30000, totalMs / opts.clipCountTarget));
@@ -181,7 +353,13 @@ function buildHeuristicClips(opts: {
     const zoomEvents = clampZoomEvents(buildAutoZooms(dur, blueprint), dur, {
       minCooldownMs: blueprint.camera.minCooldownMs,
     });
-    const visualCues = buildAutoVisualCues(captionWords, dur, blueprint);
+    const visualCues = attachUserImagesToVisualCues(
+      buildAutoVisualCues(captionWords, dur, blueprint),
+      opts.brollImages,
+      captionWords,
+      dur,
+      blueprint,
+    );
 
     clips.push({
       clipId: `clip_${String(i + 1).padStart(2, "0")}`,
@@ -222,6 +400,7 @@ export async function selectClipsAndDirect(opts: {
   blueprint?: StyleBlueprint;
   language: LanguageMode;
   clipCountTarget: number;
+  brollImages?: BrollImageInput[];
   llm: LLMClient | null;
 }): Promise<ClipEDL[]> {
   if (!opts.llm || opts.transcript.words.length < 5) {
@@ -230,6 +409,14 @@ export async function selectClipsAndDirect(opts: {
 
   const blueprint = opts.blueprint ? structuredClone(opts.blueprint) : getPreset(opts.presetId);
   const formattedTranscript = formatTranscriptForPrompt(opts.transcript);
+  const brollImages = opts.brollImages ?? [];
+  const imageById = new Map(brollImages.map((img) => [img.id, img]));
+  const imageGuide =
+    brollImages.length > 0
+      ? `\nUser-uploaded B-roll photos available (embed as "type": "image-cutaway" with matching "imageId" when the speaker talks about related topics — hide speaker for 2–3s to show the framed photo):\n${brollImages
+          .map((img) => `- id="${img.id}" label="${img.name}"`)
+          .join("\n")}`
+      : "";
 
   const system = `You are Lexic's AI Short-Video Director specialized ONLY in talking-head, podcast, interview, and tutorial videos.
 Your job: find the sharpest, most engaging standalone clips (${blueprint.targetDurationSec.min}–${blueprint.targetDurationSec.max}s, or shorter if source video < 30s) matching the user's command.
@@ -244,7 +431,7 @@ Return STRICT JSON with schema:
       "scores": { "hook": 0-10, "clarity": 0-10, "retention": 0-10, "intentMatch": 0-10 },
       "emphasisWords": ["up to 8 high-impact words from this clip"],
       "visualCues": [
-        { "type": "stat-card"|"quote-card"|"concept-card", "offsetStartMs": number, "offsetEndMs": number, "headline": "e.g. $100B or 90% Fail", "sublabel": "short 3-6 word context", "layout": "fullscreen"|"top-card" }
+        { "type": "stat-card"|"quote-card"|"concept-card"|"image-cutaway", "offsetStartMs": number, "offsetEndMs": number, "headline": "e.g. $100B or Photo Label", "sublabel": "short 3-6 word context", "layout": "fullscreen"|"top-card", "imageId": "only for image-cutaway using exact provided id", "stockQuery": "optional 2-4 word English visual search query for stock B-roll" }
       ],
       "zoomCuesMs": [
         { "offsetStartMs": number, "offsetEndMs": number, "scale": 1.12-1.26, "easing": "snap-punch"|"punch-in-out"|"spring"|"ease-in-out"|"ease-out", "reason": "hook|stat|punchline" }
@@ -256,12 +443,13 @@ Rules:
 - Respect video duration: 0 <= startMs < endMs <= ${opts.sourceDurationMs}.
 - Clips must not heavily overlap.
 - Use 3 to 6 crisp zoom cues per clip anchored to key hooks/stats/punchlines. Prefer "snap-punch" (instant 1-2 frame jump-zoom) and "punch-in-out" over slow gradual ramps for talking-head energy.
+- Only use "image-cutaway" with exact imageId values from the provided list; never invent URLs.
 - Handle English, Hindi, and Hinglish naturally.`;
 
   const user = `User intent command: "${opts.prompt || "Pick the strongest standalone podcast hooks with crisp pacing."}"
 Preset style: ${blueprint.name} (${blueprint.tagline})
 Target clip count: ${opts.clipCountTarget}
-Total video duration: ${opts.sourceDurationMs} ms (${(opts.sourceDurationMs / 1000).toFixed(1)}s)
+Total video duration: ${opts.sourceDurationMs} ms (${(opts.sourceDurationMs / 1000).toFixed(1)}s)${imageGuide}
 Transcript with timestamps:
 ${formattedTranscript}`;
 
@@ -304,22 +492,53 @@ ${formattedTranscript}`;
         snapped.endMs,
         c.emphasisWords,
       );
-      const visualCues: VisualCue[] =
+      const baseVisualCues: VisualCue[] =
         c.visualCues.length > 0
           ? c.visualCues
               .filter((vc) => vc.offsetEndMs > vc.offsetStartMs + 700 && vc.offsetEndMs <= dur)
-              .slice(0, 4)
-              .map((vc, vi) => ({
-                id: `vc_${vi + 1}`,
-                type: vc.type,
-                startMs: Math.round(vc.offsetStartMs),
-                endMs: Math.round(Math.min(dur - 400, vc.offsetEndMs)),
-                headline: vc.headline.slice(0, 48),
-                sublabel: (vc.sublabel ?? "").slice(0, 100),
-                accentColor: bp.captions.colors.active,
-                layout: vc.layout ?? "fullscreen",
-              }))
+              .slice(0, 6)
+              .flatMap((vc, vi): VisualCue[] => {
+                if (vc.type === "image-cutaway") {
+                  const matched = vc.imageId ? imageById.get(vc.imageId) : undefined;
+                  if (!matched) return [];
+                  return [
+                    {
+                      id: `vc_${vi + 1}`,
+                      type: "image-cutaway",
+                      startMs: Math.round(vc.offsetStartMs),
+                      endMs: Math.round(Math.min(dur - 400, vc.offsetEndMs)),
+                      headline: vc.headline.slice(0, 48),
+                      sublabel: (vc.sublabel ?? "").slice(0, 100),
+                      accentColor: bp.captions.colors.active,
+                      layout: "fullscreen",
+                      imageId: matched.id,
+                      imageUrl: matched.url,
+                    },
+                  ];
+                }
+                return [
+                  {
+                    id: `vc_${vi + 1}`,
+                    type: vc.type,
+                    startMs: Math.round(vc.offsetStartMs),
+                    endMs: Math.round(Math.min(dur - 400, vc.offsetEndMs)),
+                    headline: vc.headline.slice(0, 48),
+                    sublabel: (vc.sublabel ?? "").slice(0, 100),
+                    accentColor: bp.captions.colors.active,
+                    layout: vc.layout ?? "fullscreen",
+                    stockQuery: vc.stockQuery?.trim().slice(0, 80) || undefined,
+                  },
+                ];
+              })
           : buildAutoVisualCues(captionWords, dur, bp);
+
+      const visualCues = attachUserImagesToVisualCues(
+        baseVisualCues,
+        brollImages,
+        captionWords,
+        dur,
+        bp,
+      );
 
       return {
         clipId: `clip_${String(idx + 1).padStart(2, "0")}`,

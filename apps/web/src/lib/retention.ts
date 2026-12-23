@@ -1,6 +1,7 @@
 import { deleteR2Object, isR2Configured } from "./r2";
 import { getLexic } from "./server";
 import { getSupabaseAdmin } from "./supabase/server";
+import { pruneExpiredUserImages } from "./userImages";
 
 const DEFAULT_RETENTION_HOURS = 24;
 const CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
@@ -63,6 +64,9 @@ async function runExpiredJobCleanup(): Promise<number> {
       deletedCount += 1;
     }
   }
+
+  // 3. Clean expired user-uploaded B-roll photos
+  await pruneExpiredUserImages(getLexic().config.dataDir, cutoffMs).catch(() => 0);
 
   return deletedCount;
 }

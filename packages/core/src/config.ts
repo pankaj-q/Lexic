@@ -59,6 +59,10 @@ export interface InstagramConfig {
   publicBaseUrl?: string;
 }
 
+export interface StockConfig {
+  unsplashAccessKey?: string;
+}
+
 export interface LexicConfig {
   dataDir: string;
   exportDir?: string;
@@ -77,6 +81,7 @@ export interface LexicConfig {
     whisperCppModel?: string;
   };
   instagram: InstagramConfig;
+  stock: StockConfig;
 }
 
 export function loadConfigFromEnv(overrides?: Partial<LexicConfig>): LexicConfig {
@@ -147,6 +152,10 @@ export function loadConfigFromEnv(overrides?: Partial<LexicConfig>): LexicConfig
         overrides?.instagram?.apiVersion ?? env.INSTAGRAM_API_VERSION ?? "v22.0",
       publicBaseUrl:
         overrides?.instagram?.publicBaseUrl ?? (env.PUBLIC_BASE_URL || undefined),
+    },
+    stock: {
+      unsplashAccessKey:
+        overrides?.stock?.unsplashAccessKey ?? (env.UNSPLASH_ACCESS_KEY || undefined),
     },
   };
 }

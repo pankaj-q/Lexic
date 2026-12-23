@@ -3,6 +3,7 @@ import path from "node:path";
 const SAFE_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 const VIDEO_EXTS = new Set([".mp4", ".mov", ".mkv", ".webm"]);
 const AUDIO_EXTS = new Set([".webm", ".ogg", ".wav", ".mp3", ".m4a"]);
+const IMAGE_EXTS = new Set([".jpg", ".jpeg", ".png", ".webp"]);
 
 export function assertSafeId(value: string, label = "id"): string {
   if (!SAFE_ID_RE.test(value)) {
@@ -31,10 +32,11 @@ export function sanitizeFilename(rawName: string, fallback = "upload.mp4"): stri
 
 export function assertAllowedExtension(
   fileName: string,
-  kind: "video" | "audio",
+  kind: "video" | "audio" | "image",
 ): string {
   const ext = path.extname(fileName).toLowerCase();
-  const allowed = kind === "video" ? VIDEO_EXTS : AUDIO_EXTS;
+  const allowed =
+    kind === "video" ? VIDEO_EXTS : kind === "audio" ? AUDIO_EXTS : IMAGE_EXTS;
   if (!allowed.has(ext)) {
     throw new Error(
       `Unsupported ${kind} file type "${ext || "unknown"}". Allowed: ${[...allowed].join(", ")}`,

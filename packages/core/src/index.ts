@@ -5,6 +5,7 @@ export * from "./guardrails.js";
 export * from "./director.js";
 export * from "./silence.js";
 export * from "./sfx.js";
+export * from "./stock.js";
 export * from "./reframe.js";
 export * from "./reference.js";
 export * from "./store.js";

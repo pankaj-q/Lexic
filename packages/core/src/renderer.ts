@@ -7,7 +7,40 @@ import {
   mixSfxIntoVideo,
   renderSimpleFfmpegFallback,
 } from "./ffmpeg.js";
+import { resolvePathWithin } from "./security.js";
 import { ensureSfxAssets } from "./sfx.js";
+
+const LOCAL_UPLOAD_IMAGE_RE = /^\/api\/uploads\/images\/(img_[a-f0-9]{16})$/;
+const IMAGE_EXTS = [".jpg", ".jpeg", ".png", ".webp"] as const;
+
+async function resolveClipImagesForRender(clip: ClipEDL): Promise<ClipEDL> {
+  if (!clip.visualCues || clip.visualCues.length === 0) return clip;
+  const jobImagesDir = path.join(path.dirname(clip.sourceVideoPath), "images");
+  let changed = false;
+
+  const nextCues = await Promise.all(
+    clip.visualCues.map(async (vc) => {
+      if (vc.type !== "image-cutaway" || !vc.imageUrl) return vc;
+      const match = vc.imageUrl.match(LOCAL_UPLOAD_IMAGE_RE);
+      if (!match?.[1]) return vc;
+      for (const ext of IMAGE_EXTS) {
+        try {
+          const candidate = resolvePathWithin(jobImagesDir, `${match[1]}${ext}`);
+          const stat = await fs.stat(candidate).catch(() => null);
+          if (stat && stat.isFile()) {
+            changed = true;
+            return { ...vc, imageUrl: `file://${candidate}` };
+          }
+        } catch {
+          return vc;
+        }
+      }
+      return vc;
+    }),
+  );
+
+  return changed ? { ...clip, visualCues: nextCues } : clip;
+}
 
 export interface RenderClipOptions {
   clip: ClipEDL;
@@ -99,8 +132,9 @@ export async function renderClipToMp4(
           entryPoint: opts.remotionEntryPath,
         });
 
+        const renderReadyClip = await resolveClipImagesForRender(opts.clip);
         const inputProps = {
-          clip: opts.clip,
+          clip: renderReadyClip,
           videoSrc: `file://${baseVideoPath}`,
           useOffthread: true,
           startFromFrame: 0,

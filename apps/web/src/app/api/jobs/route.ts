@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { NextResponse } from "next/server";
 import {
+  type BrollImageInput,
   assertAllowedExtension,
   assertSafeId,
   assertWithinSize,
@@ -28,6 +29,11 @@ import {
 } from "@/lib/rateLimit";
 import { cleanupExpiredJobs } from "@/lib/retention";
 import { resolveOwnerId } from "@/lib/supabase/server";
+import {
+  MAX_BROLL_IMAGES_PER_JOB,
+  findOwnerImageFile,
+  humanizeImageName,
+} from "@/lib/userImages";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -107,6 +113,7 @@ export async function POST(req: Request) {
     let rawLang = "auto";
     let rawClipCount = 3;
     let customStyleIdRaw = "";
+    let rawBrollImages: Array<{ id?: string; name?: string }> = [];
 
     const contentType = req.headers.get("content-type") ?? "";
 
@@ -122,6 +129,7 @@ export async function POST(req: Request) {
         language?: string;
         clipCount?: number;
         customStyleId?: string;
+        brollImages?: Array<{ id?: string; name?: string }>;
       };
       if (!isR2Configured() || !body.r2VideoKey) {
         return NextResponse.json({ error: "Missing R2 upload key." }, { status: 400 });
@@ -155,6 +163,9 @@ export async function POST(req: Request) {
       rawLang = String(body.language ?? "auto");
       rawClipCount = Number(body.clipCount ?? 3) || 3;
       customStyleIdRaw = String(body.customStyleId ?? "").trim();
+      if (Array.isArray(body.brollImages)) {
+        rawBrollImages = body.brollImages;
+      }
     } else {
       // Standard local multipart upload path
       const form = await req.formData();
@@ -186,6 +197,47 @@ export async function POST(req: Request) {
       rawLang = String(form.get("language") ?? "auto");
       rawClipCount = Number(form.get("clipCount") ?? 3) || 3;
       customStyleIdRaw = String(form.get("customStyleId") ?? "").trim();
+      const rawImgsStr = String(form.get("brollImages") ?? "").trim();
+      if (rawImgsStr) {
+        try {
+          const parsedImgs = JSON.parse(rawImgsStr);
+          if (Array.isArray(parsedImgs)) rawBrollImages = parsedImgs;
+        } catch {
+          rawBrollImages = [];
+        }
+      }
+    }
+
+    // Validate & copy any user-uploaded B-roll photos into this job folder (prevents IDOR & ties retention to job)
+    const brollImages: BrollImageInput[] = [];
+    if (rawBrollImages.length > 0) {
+      const jobImagesDir = resolvePathWithin(uploadsDir, "images");
+      await fs.mkdir(jobImagesDir, { recursive: true });
+      const seenIds = new Set<string>();
+      for (const item of rawBrollImages.slice(0, MAX_BROLL_IMAGES_PER_JOB)) {
+        const rawId = typeof item?.id === "string" ? item.id.trim() : "";
+        if (!rawId || seenIds.has(rawId)) continue;
+        let safeId: string;
+        try {
+          safeId = assertSafeId(rawId, "imageId");
+        } catch {
+          continue;
+        }
+        const found = await findOwnerImageFile(
+          lexic.config.dataDir,
+          owner.ownerId,
+          safeId,
+        );
+        if (!found) continue;
+        const jobDest = resolvePathWithin(jobImagesDir, `${safeId}${found.ext}`);
+        await fs.copyFile(found.filePath, jobDest);
+        seenIds.add(safeId);
+        brollImages.push({
+          id: safeId,
+          name: humanizeImageName(typeof item?.name === "string" ? item.name : "Visual"),
+          url: `/api/uploads/images/${safeId}`,
+        });
+      }
     }
 
     const customStyleId = customStyleIdRaw
@@ -242,6 +294,7 @@ export async function POST(req: Request) {
         presetId,
         language,
         clipCountTarget,
+        brollImages,
         onProgress: (j) => {
           void syncJobToDb({ ...j, ownerId: owner.ownerId }, owner.ownerId, {
             r2VideoKey,

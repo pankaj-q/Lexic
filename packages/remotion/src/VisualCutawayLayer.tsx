@@ -128,57 +128,244 @@ export const VisualCutawayLayer: React.FC<VisualCutawayLayerProps> = ({
     );
   }
 
-  // Fullscreen image cutaway (ready for Pexels/Unsplash stock B-roll!)
+  // Fullscreen framed image cutaway (user-uploaded B-roll photos or stock stills)
+  // Hides the speaker cleanly -> displays blurred ambient backdrop + glowing floating frame + Ken Burns + filters -> snaps back to speaker.
   if (active.type === "image-cutaway" && active.imageUrl) {
-    const kenBurns = interpolate(localMs, [0, durationMs], [1.0, 1.1], {
+    const kenBurnsScale = interpolate(localMs, [0, durationMs], [1.02, 1.12], {
       extrapolateLeft: "clamp",
       extrapolateRight: "clamp",
     });
+    const kenBurnsPanX = interpolate(localMs, [0, durationMs], [-10, 10], {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    });
+    const frameScale = interpolate(pop, [0, 1], [0.88, 1]);
+    const frameLiftY = interpolate(pop, [0, 1], [48, 0]);
+    const frameTilt = interpolate(pop, [0, 1], [-1.8, 0]);
+    const glintX = interpolate(localMs, [120, Math.min(durationMs, 1150)], [-130, 175], {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    });
+    const blurIn = interpolate(localFrame, [0, 6], [10, 0], {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    });
+
     return (
-      <AbsoluteFill style={{ opacity, zIndex: 18, backgroundColor: "#090817" }}>
+      <AbsoluteFill
+        style={{
+          opacity,
+          zIndex: 18,
+          backgroundColor: "#070614",
+          fontFamily: FONT_STACK,
+          overflow: "hidden",
+          pointerEvents: "none",
+        }}
+      >
+        {/* 1. Blurred ambient backdrop copy (zero black bars for landscape/square photos!) */}
         <Img
           src={active.imageUrl}
           style={{
-            width: "100%",
-            height: "100%",
+            position: "absolute",
+            inset: "-10%",
+            width: "120%",
+            height: "120%",
             objectFit: "cover",
-            transform: `scale(${kenBurns})`,
+            filter: "blur(38px) brightness(0.42) saturate(1.28)",
+            transform: `scale(${kenBurnsScale * 1.04})`,
           }}
         />
+
+        {/* 2. Subtle dark radial vignette + accent glow aura */}
         <AbsoluteFill
           style={{
-            background:
-              "linear-gradient(to top, rgba(6,7,16,0.86) 0%, rgba(6,7,16,0.28) 45%, rgba(6,7,16,0.45) 100%)",
+            background: `radial-gradient(ellipse at 50% 40%, ${accent}22 0%, rgba(8,7,20,0.52) 48%, rgba(5,4,14,0.88) 100%)`,
           }}
         />
+
+        {/* 3. Subtle architectural grid texture */}
+        <AbsoluteFill
+          style={{
+            backgroundImage:
+              "linear-gradient(rgba(255,255,255,0.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.035) 1px, transparent 1px)",
+            backgroundSize: "64px 64px",
+          }}
+        />
+
+        {/* 4. Top rounded pill headline */}
+        {active.headline && (
+          <div
+            style={{
+              position: "absolute",
+              top: "10.5%",
+              left: "8%",
+              right: "8%",
+              textAlign: "center",
+              zIndex: 4,
+              transform: `translateY(${interpolate(pop, [0, 1], [-22, 0])}px) scale(${0.92 + 0.08 * pop})`,
+            }}
+          >
+            <span
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 14,
+                padding: "14px 34px",
+                borderRadius: 999,
+                background: "rgba(12, 11, 28, 0.78)",
+                border: `1.5px solid ${accent}88`,
+                boxShadow: `0 18px 46px rgba(0,0,0,0.45), 0 0 28px ${accent}28`,
+                color: "#FFFFFF",
+                fontSize: 40,
+                fontWeight: 900,
+                letterSpacing: "-0.02em",
+                backdropFilter: "blur(14px)",
+              }}
+            >
+              <span
+                style={{
+                  width: 14,
+                  height: 14,
+                  borderRadius: 99,
+                  backgroundColor: accent,
+                  boxShadow: `0 0 16px ${accent}`,
+                  flexShrink: 0,
+                }}
+              />
+              {active.headline}
+            </span>
+          </div>
+        )}
+
+        {/* 5. Floating rounded showcase frame with Ken Burns + premium color filter + shimmer */}
         <div
           style={{
             position: "absolute",
-            top: "14%",
+            top: "19.5%",
             left: "8%",
             right: "8%",
-            textAlign: "center",
-            fontFamily: FONT_STACK,
-            transform: `scale(${0.92 + 0.08 * pop})`,
+            height: "41%",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 3,
+            transform: `translateY(${frameLiftY}px) scale(${frameScale}) rotate(${frameTilt}deg)`,
+            filter: `blur(${blurIn}px)`,
           }}
         >
-          <span
+          <div
             style={{
-              display: "inline-block",
-              padding: "14px 34px",
-              borderRadius: 999,
-              background: "rgba(10, 10, 22, 0.72)",
-              border: `1.5px solid ${accent}88`,
-              color: "#FFFFFF",
-              fontSize: 44,
-              fontWeight: 900,
-              letterSpacing: "-0.02em",
-              backdropFilter: "blur(12px)",
+              position: "relative",
+              width: "100%",
+              height: "100%",
+              borderRadius: 40,
+              overflow: "hidden",
+              backgroundColor: "#0E0C22",
+              border: `2.5px solid ${accent}77`,
+              boxShadow: `0 40px 100px rgba(0,0,0,0.72), 0 0 0 8px rgba(255,255,255,0.06), 0 0 60px ${accent}33`,
             }}
           >
-            {active.headline}
-          </span>
+            <Img
+              src={active.imageUrl}
+              style={{
+                width: "100%",
+                height: "100%",
+                objectFit: "cover",
+                filter: "contrast(1.1) saturate(1.14) brightness(1.03)",
+                transform: `scale(${kenBurnsScale}) translateX(${kenBurnsPanX}px)`,
+              }}
+            />
+
+            {/* Soft inner cinematic rim vignette */}
+            <div
+              style={{
+                position: "absolute",
+                inset: 0,
+                background:
+                  "linear-gradient(180deg, rgba(255,255,255,0.08) 0%, transparent 24%, transparent 72%, rgba(6,6,18,0.42) 100%)",
+              }}
+            />
+
+            {/* Diagonal light shimmer glint on entry */}
+            <div
+              style={{
+                position: "absolute",
+                top: "-30%",
+                bottom: "-30%",
+                left: `${glintX}%`,
+                width: "34%",
+                background:
+                  "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.28) 50%, transparent 100%)",
+                transform: "skewX(-22deg)",
+                mixBlendMode: "screen",
+              }}
+            />
+
+            {/* Subtle editorial film grain inside frame */}
+            <div
+              style={{
+                position: "absolute",
+                inset: 0,
+                opacity: 0.06,
+                mixBlendMode: "overlay",
+                backgroundImage:
+                  "url(\"data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E\")",
+              }}
+            />
+
+            {/* Minimal photographer attribution pill when sourced from Unsplash */}
+            {active.attribution && (
+              <div
+                style={{
+                  position: "absolute",
+                  right: 18,
+                  bottom: 16,
+                  padding: "6px 14px",
+                  borderRadius: 999,
+                  background: "rgba(8, 8, 18, 0.58)",
+                  border: "1px solid rgba(255,255,255,0.14)",
+                  color: "rgba(255,255,255,0.78)",
+                  fontSize: 18,
+                  fontWeight: 600,
+                  backdropFilter: "blur(8px)",
+                }}
+              >
+                {active.attribution}
+              </div>
+            )}
+          </div>
+
+          {active.sublabel && (
+            <div
+              style={{
+                marginTop: 22,
+                padding: "10px 26px",
+                borderRadius: 999,
+                background: "rgba(10, 10, 24, 0.72)",
+                border: "1px solid rgba(255,255,255,0.18)",
+                color: "rgba(235, 233, 255, 0.92)",
+                fontSize: 28,
+                fontWeight: 700,
+                letterSpacing: "-0.01em",
+                backdropFilter: "blur(10px)",
+                maxWidth: "96%",
+                textAlign: "center",
+              }}
+            >
+              {active.sublabel}
+            </div>
+          )}
         </div>
+
+        {/* 6. Soft bottom scrim keeping captions crystal clear underneath */}
+        <AbsoluteFill
+          style={{
+            background:
+              "linear-gradient(to top, rgba(6,7,16,0.92) 0%, rgba(6,7,16,0.52) 22%, transparent 44%)",
+            zIndex: 2,
+          }}
+        />
       </AbsoluteFill>
     );
   }

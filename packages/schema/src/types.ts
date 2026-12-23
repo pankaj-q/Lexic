@@ -49,7 +49,10 @@ export const VisualCueSchema = z.object({
   sublabel: z.string().max(120).optional().default(""),
   accentColor: z.string().optional(),
   layout: z.enum(["fullscreen", "top-card"]).default("fullscreen"),
+  imageId: z.string().optional(),
   imageUrl: z.string().optional(),
+  stockQuery: z.string().max(80).optional(),
+  attribution: z.string().max(120).optional(),
 });
 export type VisualCue = z.infer<typeof VisualCueSchema>;
 

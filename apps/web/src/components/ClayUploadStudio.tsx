@@ -14,6 +14,7 @@ import {
   Clapperboard,
   Copy,
   Film,
+  ImagePlus,
   Plus,
   Search,
   Terminal,
@@ -46,13 +47,25 @@ const PRESET_CLAY_CLASS: Record<PresetId, { active: string; orb: string }> = {
   "warm-podcast": { active: "clay-butter", orb: "clay-orb-butter" },
 };
 
+const MAX_BROLL_IMAGES = 6;
+const MAX_BROLL_IMAGE_BYTES = 8 * 1024 * 1024;
+
+interface LocalBrollPhoto {
+  key: string;
+  file: File;
+  previewUrl: string;
+}
+
 export function ClayUploadStudio() {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const refInputRef = useRef<HTMLInputElement>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
 
   const [file, setFile] = useState<File | null>(null);
   const [refFile, setRefFile] = useState<File | null>(null);
+  const [brollPhotos, setBrollPhotos] = useState<LocalBrollPhoto[]>([]);
+  const brollPhotosRef = useRef<LocalBrollPhoto[]>([]);
   const [savedStyles, setSavedStyles] = useState<StyleBlueprint[]>([]);
   const [customStyleId, setCustomStyleId] = useState<string>("");
   const [r2Enabled, setR2Enabled] = useState(false);
@@ -95,6 +108,18 @@ export function ClayUploadStudio() {
       .catch(() => undefined);
   }, []);
 
+  useEffect(() => {
+    brollPhotosRef.current = brollPhotos;
+  }, [brollPhotos]);
+
+  useEffect(() => {
+    return () => {
+      for (const p of brollPhotosRef.current) {
+        URL.revokeObjectURL(p.previewUrl);
+      }
+    };
+  }, []);
+
   const handleFile = useCallback((f: File | undefined) => {
     if (!f) return;
     if (!f.type.startsWith("video/") && !/\.(mp4|mov|mkv|webm)$/i.test(f.name)) {
@@ -105,6 +130,69 @@ export function ClayUploadStudio() {
     playUiSound("upload");
     setError(null);
     setFile(f);
+  }, []);
+
+  const handleAddPhotos = useCallback((list: FileList | null) => {
+    if (!list || list.length === 0) return;
+    const prev = brollPhotosRef.current;
+    const remainingSlots = MAX_BROLL_IMAGES - prev.length;
+    if (remainingSlots <= 0) {
+      playUiSound("error");
+      setError(`You can attach up to ${MAX_BROLL_IMAGES} photos per video.`);
+      if (photoInputRef.current) photoInputRef.current.value = "";
+      return;
+    }
+
+    const incoming = Array.from(list);
+    const valid: LocalBrollPhoto[] = [];
+    let rejectedMsg: string | null = null;
+
+    for (const img of incoming) {
+      if (valid.length >= remainingSlots) {
+        rejectedMsg = `Maximum ${MAX_BROLL_IMAGES} photos attached.`;
+        break;
+      }
+      const okExt = /\.(jpe?g|png|webp)$/i.test(img.name);
+      const okMime =
+        img.type === "image/jpeg" ||
+        img.type === "image/png" ||
+        img.type === "image/webp";
+      if (!okExt && !okMime) {
+        rejectedMsg = "Only JPG, PNG, or WEBP photos are supported.";
+        continue;
+      }
+      if (img.size <= 0 || img.size > MAX_BROLL_IMAGE_BYTES) {
+        rejectedMsg = `"${img.name}" exceeds the 8 MB photo limit.`;
+        continue;
+      }
+      valid.push({
+        key: `${img.name}-${img.size}-${Math.random().toString(36).slice(2, 8)}`,
+        file: img,
+        previewUrl: URL.createObjectURL(img),
+      });
+    }
+
+    if (valid.length > 0) {
+      playUiSound("upload");
+      setBrollPhotos((curr) => [...curr, ...valid]);
+    }
+
+    if (rejectedMsg) {
+      playUiSound("error");
+      setError(rejectedMsg);
+    } else {
+      setError(null);
+    }
+    if (photoInputRef.current) photoInputRef.current.value = "";
+  }, []);
+
+  const handleRemovePhoto = useCallback((key: string) => {
+    playUiSound("discard");
+    setBrollPhotos((prev) => {
+      const target = prev.find((p) => p.key === key);
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((p) => p.key !== key);
+    });
   }, []);
 
   async function onSubmit(e: React.FormEvent) {
@@ -120,6 +208,40 @@ export function ClayUploadStudio() {
 
     try {
       const byokHeaders = buildByokHeaders();
+
+      // Upload optional user-provided B-roll photos first (works with both B2 & local video paths)
+      let uploadedBrollImages: Array<{ id: string; name: string }> = [];
+      if (brollPhotos.length > 0) {
+        setUploadStatus(
+          `Uploading ${brollPhotos.length} photo${brollPhotos.length === 1 ? "" : "s"}…`,
+        );
+        uploadedBrollImages = await Promise.all(
+          brollPhotos.map(async (photo) => {
+            const pForm = new FormData();
+            pForm.append("image", photo.file);
+            const pRes = await fetch("/api/uploads/image", {
+              method: "POST",
+              body: pForm,
+            });
+            const pData = (await pRes.json()) as {
+              id?: string;
+              name?: string;
+              error?: string;
+            };
+            if (!pRes.ok || !pData.id) {
+              if (pRes.status === 401) {
+                window.dispatchEvent(new Event("lexic:open-auth"));
+              }
+              throw new Error(pData.error ?? `Failed to upload ${photo.file.name}`);
+            }
+            return {
+              id: pData.id,
+              name: pData.name ?? photo.file.name,
+            };
+          }),
+        );
+      }
+
       let res: Response;
 
       if (r2Enabled) {
@@ -181,6 +303,7 @@ export function ClayUploadStudio() {
             presetId,
             language,
             clipCount,
+            brollImages: uploadedBrollImages.length > 0 ? uploadedBrollImages : undefined,
           }),
         });
       } else {
@@ -193,6 +316,9 @@ export function ClayUploadStudio() {
         form.append("presetId", presetId);
         form.append("language", language);
         form.append("clipCount", String(clipCount));
+        if (uploadedBrollImages.length > 0) {
+          form.append("brollImages", JSON.stringify(uploadedBrollImages));
+        }
 
         res = await fetch("/api/jobs", {
           method: "POST",
@@ -394,7 +520,31 @@ export function ClayUploadStudio() {
                 Editing Style
               </span>
 
-              <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={photoInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => handleAddPhotos(e.target.files)}
+                />
+                <motion.button
+                  type="button"
+                  whileHover={{ y: -1 }}
+                  whileTap={{ scale: 0.95 }}
+                  onClick={() => {
+                    playUiSound("click");
+                    photoInputRef.current?.click();
+                  }}
+                  className="clay-sky inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-extrabold"
+                >
+                  <ImagePlus className="h-3.5 w-3.5" />
+                  {brollPhotos.length > 0
+                    ? `Photos (${brollPhotos.length}/${MAX_BROLL_IMAGES})`
+                    : "Photos"}
+                </motion.button>
+
                 <input
                   ref={refInputRef}
                   type="file"
@@ -450,6 +600,52 @@ export function ClayUploadStudio() {
                 </AnimatePresence>
               </div>
             </div>
+
+            <AnimatePresence initial={false}>
+              {brollPhotos.length > 0 && (
+                <motion.div
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  className="clay-white space-y-2 rounded-[22px] p-3"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    {brollPhotos.map((photo) => (
+                      <motion.div
+                        key={photo.key}
+                        layout
+                        initial={{ opacity: 0, scale: 0.88 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.85 }}
+                        className="relative flex items-center gap-2 rounded-2xl bg-[#f3f2fc] py-1.5 pl-1.5 pr-2.5 shadow-sm"
+                      >
+                        <img
+                          src={photo.previewUrl}
+                          alt={photo.file.name}
+                          className="h-9 w-9 rounded-xl object-cover ring-1 ring-black/10"
+                        />
+                        <span className="max-w-[110px] truncate text-[11px] font-extrabold text-[#25234a]">
+                          {photo.file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ")}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemovePhoto(photo.key)}
+                          aria-label={`Remove ${photo.file.name}`}
+                          className="rounded-full p-0.5 text-[#68668a] transition hover:bg-black/5 hover:text-[#25234a]"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </motion.div>
+                    ))}
+                  </div>
+                  <p className="px-1 text-[11px] font-semibold text-[#68668a]">
+                    Tip: name photos after keywords (e.g.{" "}
+                    <span className="font-extrabold text-[#25234a]">iphone-16.png</span>) —
+                    Lexic hides the speaker and shows them in a framed filter cutaway at the right moment.
+                  </p>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             <div className={`grid grid-cols-1 gap-3 sm:grid-cols-3 ${refFile ? "opacity-60" : ""}`}>
               {PRESET_LIST.map((preset) => {

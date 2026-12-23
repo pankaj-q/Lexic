@@ -9,6 +9,13 @@ export function serializeClipForWeb(jobId: string, clip: ClipEDL): ClipEDL {
     ...clip,
     sourceVideoPath: "",
     renderedVideoPath: undefined,
+    visualCues: (clip.visualCues ?? []).map((vc) => ({
+      ...vc,
+      imageUrl:
+        vc.imageUrl && /^\/api\/uploads\/images\/[a-zA-Z0-9_-]+$/.test(vc.imageUrl)
+          ? vc.imageUrl
+          : safeExternalHttpsUrl(vc.imageUrl),
+    })),
     instagramPermalink: safeExternalHttpsUrl(clip.instagramPermalink),
     previewVideoUrl: `/api/jobs/${jobId}/video`,
     renderedVideoUrl: clip.renderedVideoPath
