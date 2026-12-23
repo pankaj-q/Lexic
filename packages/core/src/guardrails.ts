@@ -170,6 +170,12 @@ export function applyEDLPatch(
   if (typeof patch.filmGrain === "boolean") {
     next.blueprint.color.filmGrain = patch.filmGrain;
   }
+  if (patch.bgMode) {
+    next.blueprint.camera.bgMode = patch.bgMode;
+  }
+  if (patch.visualsEnabled === false) {
+    next.visualCues = [];
+  }
   if (
     typeof patch.sfxEnabled === "boolean" ||
     typeof patch.wordSfxEnabled === "boolean" ||

@@ -29,6 +29,30 @@ export type ZoomEasing = z.infer<typeof ZoomEasingSchema>;
 export const VoiceCleanupSchema = z.enum(["off", "light", "strong"]);
 export type VoiceCleanup = z.infer<typeof VoiceCleanupSchema>;
 
+export const BackgroundModeSchema = z.enum(["original", "blur", "studio-dark"]);
+export type BackgroundMode = z.infer<typeof BackgroundModeSchema>;
+
+export const VisualCueTypeSchema = z.enum([
+  "stat-card",
+  "quote-card",
+  "concept-card",
+  "image-cutaway",
+]);
+export type VisualCueType = z.infer<typeof VisualCueTypeSchema>;
+
+export const VisualCueSchema = z.object({
+  id: z.string().min(1),
+  type: VisualCueTypeSchema,
+  startMs: z.number().min(0),
+  endMs: z.number().positive(),
+  headline: z.string().min(1).max(60),
+  sublabel: z.string().max(120).optional().default(""),
+  accentColor: z.string().optional(),
+  layout: z.enum(["fullscreen", "top-card"]).default("fullscreen"),
+  imageUrl: z.string().optional(),
+});
+export type VisualCue = z.infer<typeof VisualCueSchema>;
+
 export const ColorPresetSchema = z.enum([
   "natural",
   "crisp-contrast",
@@ -147,6 +171,7 @@ export const StyleBlueprintSchema = z.object({
   }),
   camera: z.object({
     reframeMode: ReframeModeSchema.default("active-speaker"),
+    bgMode: BackgroundModeSchema.default("original"),
     zoomsPerMin: z.number().min(0).max(12).default(4),
     punchInScale: z.number().min(1.0).max(1.35).default(1.16),
     slowZoomScale: z.number().min(1.0).max(1.25).default(1.08),
@@ -238,6 +263,7 @@ export const ClipEDLSchema = z.object({
   reframeTrack: z.array(ReframeKeyframeSchema).default([]),
   zoomEvents: z.array(ZoomEventSchema).default([]),
   sfxEvents: z.array(SfxEventSchema).default([]),
+  visualCues: z.array(VisualCueSchema).default([]),
   captionWords: z.array(CaptionWordSchema).default([]),
   silenceTightened: z.boolean().default(false),
   progressBar: z.boolean().default(true),
@@ -306,6 +332,8 @@ export const EDLPatchSchema = z.object({
   voiceCleanup: VoiceCleanupSchema.optional(),
   bottomGradient: z.boolean().optional(),
   filmGrain: z.boolean().optional(),
+  visualsEnabled: z.boolean().optional(),
+  bgMode: BackgroundModeSchema.optional(),
   color: z
     .object({
       preset: ColorPresetSchema.optional(),

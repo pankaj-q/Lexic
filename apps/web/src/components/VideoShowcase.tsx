@@ -133,6 +133,7 @@ function buildDemoClip(item: ShowcaseItem): ClipEDL {
       { id: "z2", startMs: 3600, endMs: 5400, scale: 1.09, easing: "ease-in-out", reason: "push" },
     ],
     sfxEvents: [],
+    visualCues: [],
     captionWords: item.words.map((w) => ({ ...w, emphasis: Boolean(w.emphasis) })),
     silenceTightened: false,
     progressBar: true,

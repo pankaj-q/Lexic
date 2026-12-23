@@ -24,6 +24,7 @@ const DEFAULT_PROPS: ShortClipProps = {
       { id: "z1", startMs: 1500, endMs: 4500, scale: 1.16, easing: "spring", reason: "hook" },
     ],
     sfxEvents: [],
+    visualCues: [],
     captionWords: [
       { text: "Drop", startMs: 0, endMs: 350, emphasis: false },
       { text: "a", startMs: 360, endMs: 480, emphasis: false },

@@ -348,3 +348,89 @@ def analyze_style(req: StyleAnalyzeRequest):
         "warmth": round(float(np.mean(warmth_vals)) if warmth_vals else 0.0, 3),
         "motion_energy": round(motion_energy, 3),
     }
+
+
+@app.post("/segment-video", dependencies=[Depends(verify_worker_key)])
+async def segment_video(
+    video: UploadFile = File(...),
+    mode: str = "blur",
+):
+    """
+    Phase 6 optional subject cutout: blurs messy backgrounds or replaces them
+    with a sleek dark studio gradient using MediaPipe Selfie Segmentation.
+    Returns an MP4 video stream with zero files persisted on disk.
+    """
+    from fastapi.responses import Response
+
+    if mode not in ("blur", "studio-dark"):
+        raise HTTPException(status_code=400, detail="mode must be 'blur' or 'studio-dark'.")
+
+    suffix = Path(video.filename or "clip.mp4").suffix.lower() or ".mp4"
+    if suffix not in ALLOWED_VIDEO_EXTS:
+        raise HTTPException(status_code=400, detail=f"Unsupported video format '{suffix}'.")
+
+    data = await video.read(MAX_PROXY_UPLOAD_BYTES + 1)
+    if len(data) == 0:
+        raise HTTPException(status_code=400, detail="Empty video clip.")
+    if len(data) > MAX_PROXY_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Clip exceeds 25 MB segmentation limit.")
+
+    try:
+        import cv2  # type: ignore
+        import mediapipe as mp  # type: ignore
+        import numpy as np  # type: ignore
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=501,
+            detail="cv2 / mediapipe / numpy required for background segmentation.",
+        ) from exc
+
+    with tempfile.NamedTemporaryFile(suffix=suffix, delete=True) as in_tmp, tempfile.NamedTemporaryFile(
+        suffix=".mp4", delete=True
+    ) as out_tmp:
+        in_tmp.write(data)
+        in_tmp.flush()
+
+        cap = cv2.VideoCapture(in_tmp.name)
+        if not cap.isOpened():
+            raise HTTPException(status_code=400, detail="Could not open input video.")
+
+        fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+        w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 640)
+        h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 360)
+        fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+        writer = cv2.VideoWriter(out_tmp.name, fourcc, fps, (w, h))
+
+        # Pre-compute sleek studio-dark radial gradient background once per clip
+        yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+        dist = np.sqrt(((xx - w * 0.5) / max(1.0, w * 0.65)) ** 2 + ((yy - h * 0.42) / max(1.0, h * 0.65)) ** 2)
+        vign = np.clip(1.0 - dist, 0.0, 1.0)[..., None]
+        studio_bg = (
+            np.array([28, 16, 18], dtype=np.float32) * (1.0 - vign)
+            + np.array([78, 38, 42], dtype=np.float32) * vign
+        ).astype(np.uint8)
+
+        seg = mp.solutions.selfie_segmentation.SelfieSegmentation(model_selection=1)
+        try:
+            while True:
+                ok, frame = cap.read()
+                if not ok or frame is None:
+                    break
+                rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                res = seg.process(rgb)
+                mask = (res.segmentation_mask > 0.45).astype(np.float32)
+                mask = cv2.GaussianBlur(mask, (9, 9), 0)[..., None]
+                bg = (
+                    cv2.GaussianBlur(frame, (31, 31), 0)
+                    if mode == "blur"
+                    else studio_bg
+                )
+                comp = (frame.astype(np.float32) * mask + bg.astype(np.float32) * (1.0 - mask)).astype(np.uint8)
+                writer.write(comp)
+        finally:
+            seg.close()
+            cap.release()
+            writer.release()
+
+        out_bytes = Path(out_tmp.name).read_bytes()
+        return Response(content=out_bytes, media_type="video/mp4")

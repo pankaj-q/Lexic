@@ -57,10 +57,10 @@ const COMMAND_GROUPS: CommandGroup[] = [
     orbClass: "clay-orb-mint",
     icon: Volume2,
     commands: [
-      { text: "add click sounds on important words", hint: "Tick / click / blip / chime on key words" },
-      { text: "quieter sfx", hint: "Minimal soft volume (-20 dB)" },
+      { text: "add click sounds on important words", hint: "32 smooth contextual SFX" },
+      { text: "remove background noise", hint: "Studio podcast voice cleanup" },
       { text: "no word sounds", hint: "Keep zoom SFX only" },
-      { text: "mute sfx", hint: "Turn off all sound effects" },
+      { text: "quieter sfx", hint: "Minimal soft volume (-20 dB)" },
     ],
   },
   {
@@ -99,10 +99,10 @@ const COMMAND_GROUPS: CommandGroup[] = [
     orbClass: "clay-orb-lavender",
     icon: Camera,
     commands: [
-      { text: "calmer zoom", hint: "Smooth gentle push-ins" },
-      { text: "punchier zoom", hint: "Energetic hook zooms" },
+      { text: "punchier zoom", hint: "Fast 1-2 frame snap zooms" },
       { text: "podcast split screen", hint: "Two-speaker vertical layout" },
-      { text: "warm cozy tone", hint: "Editorial warm color grade" },
+      { text: "blur background", hint: "Optional bokeh background cutout" },
+      { text: "add stat cards", hint: "Animated number cutaways" },
     ],
   },
 ];

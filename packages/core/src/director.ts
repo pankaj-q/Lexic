@@ -7,6 +7,7 @@ import {
   type PresetId,
   type StyleBlueprint,
   type TranscriptResult,
+  type VisualCue,
   type ZoomEvent,
   getPreset,
 } from "@lexic/schema";
@@ -32,6 +33,18 @@ const DirectorClipSuggestionSchema = z.object({
     intentMatch: z.number().min(0).max(10),
   }),
   emphasisWords: z.array(z.string()).default([]),
+  visualCues: z
+    .array(
+      z.object({
+        type: z.enum(["stat-card", "quote-card", "concept-card"]).default("stat-card"),
+        offsetStartMs: z.number().min(0),
+        offsetEndMs: z.number().positive(),
+        headline: z.string().min(1).max(48),
+        sublabel: z.string().max(100).optional(),
+        layout: z.enum(["fullscreen", "top-card"]).optional(),
+      }),
+    )
+    .default([]),
   zoomCuesMs: z
     .array(
       z.object({
@@ -68,6 +81,59 @@ function formatTranscriptForPrompt(transcript: TranscriptResult): string {
     lines.push(`[${(bucketStart / 1000).toFixed(1)}s - ${((last?.endMs ?? bucketStart) / 1000).toFixed(1)}s] ${bucket.join(" ")}`);
   }
   return lines.join("\n").slice(0, 32000);
+}
+
+const STAT_CUTAWAY_RE =
+  /([\$₹€£]\s*\d[\d,.]*[kmbKMB]?|\d[\d,.]*\s*(?:%|x|X|billion|million|trillion|crore|lakh|lakhs|sec|seconds|min|minutes|hours|days|years|गुना|करोड़|लाख|प्रतिशत))/i;
+
+/**
+ * Automatically builds sleek fullscreen stat/concept cutaway cards when the speaker
+ * mentions numbers, money, or key punchlines (works with zero external API keys).
+ */
+export function buildAutoVisualCues(
+  captionWords: CaptionWord[],
+  durationMs: number,
+  blueprint: StyleBlueprint,
+): VisualCue[] {
+  const cues: VisualCue[] = [];
+  const accent = blueprint.captions.colors.active;
+  let lastEndMs = 2000;
+  const maxCues = durationMs >= 45_000 ? 4 : durationMs >= 22_000 ? 3 : 2;
+
+  for (let i = 0; i < captionWords.length; i++) {
+    if (cues.length >= maxCues) break;
+    const w = captionWords[i]!;
+    const windowText = captionWords
+      .slice(i, Math.min(captionWords.length, i + 2))
+      .map((x) => x.text)
+      .join(" ");
+    const match = windowText.match(STAT_CUTAWAY_RE);
+    if (!match?.[1]) continue;
+
+    const startMs = Math.max(2200, Math.round(w.startMs - 80));
+    const endMs = Math.min(durationMs - 1400, startMs + 2100);
+    if (startMs < lastEndMs + 3800 || endMs - startMs < 1100) continue;
+
+    const contextWords = captionWords
+      .slice(Math.max(0, i - 1), Math.min(captionWords.length, i + 5))
+      .map((x) => x.text)
+      .join(" ")
+      .slice(0, 64);
+
+    cues.push({
+      id: `vc_${cues.length + 1}`,
+      type: "stat-card",
+      startMs,
+      endMs,
+      headline: match[1].trim().slice(0, 22),
+      sublabel: contextWords,
+      accentColor: accent,
+      layout: "fullscreen",
+    });
+    lastEndMs = endMs;
+  }
+
+  return cues;
 }
 
 function buildAutoZooms(durationMs: number, blueprint: StyleBlueprint): ZoomEvent[] {
@@ -115,6 +181,7 @@ function buildHeuristicClips(opts: {
     const zoomEvents = clampZoomEvents(buildAutoZooms(dur, blueprint), dur, {
       minCooldownMs: blueprint.camera.minCooldownMs,
     });
+    const visualCues = buildAutoVisualCues(captionWords, dur, blueprint);
 
     clips.push({
       clipId: `clip_${String(i + 1).padStart(2, "0")}`,
@@ -134,6 +201,7 @@ function buildHeuristicClips(opts: {
       reframeTrack: [{ timelineMs: 0, cx: 0.5, cy: 0.36 }],
       zoomEvents,
       sfxEvents: planSfxEvents(zoomEvents, blueprint, captionWords),
+      visualCues,
       captionWords,
       silenceTightened: false,
       progressBar: true,
@@ -175,6 +243,9 @@ Return STRICT JSON with schema:
       "endMs": number,
       "scores": { "hook": 0-10, "clarity": 0-10, "retention": 0-10, "intentMatch": 0-10 },
       "emphasisWords": ["up to 8 high-impact words from this clip"],
+      "visualCues": [
+        { "type": "stat-card"|"quote-card"|"concept-card", "offsetStartMs": number, "offsetEndMs": number, "headline": "e.g. $100B or 90% Fail", "sublabel": "short 3-6 word context", "layout": "fullscreen"|"top-card" }
+      ],
       "zoomCuesMs": [
         { "offsetStartMs": number, "offsetEndMs": number, "scale": 1.12-1.26, "easing": "snap-punch"|"punch-in-out"|"spring"|"ease-in-out"|"ease-out", "reason": "hook|stat|punchline" }
       ]
@@ -233,6 +304,23 @@ ${formattedTranscript}`;
         snapped.endMs,
         c.emphasisWords,
       );
+      const visualCues: VisualCue[] =
+        c.visualCues.length > 0
+          ? c.visualCues
+              .filter((vc) => vc.offsetEndMs > vc.offsetStartMs + 700 && vc.offsetEndMs <= dur)
+              .slice(0, 4)
+              .map((vc, vi) => ({
+                id: `vc_${vi + 1}`,
+                type: vc.type,
+                startMs: Math.round(vc.offsetStartMs),
+                endMs: Math.round(Math.min(dur - 400, vc.offsetEndMs)),
+                headline: vc.headline.slice(0, 48),
+                sublabel: (vc.sublabel ?? "").slice(0, 100),
+                accentColor: bp.captions.colors.active,
+                layout: vc.layout ?? "fullscreen",
+              }))
+          : buildAutoVisualCues(captionWords, dur, bp);
+
       return {
         clipId: `clip_${String(idx + 1).padStart(2, "0")}`,
         jobId: opts.jobId,
@@ -248,6 +336,7 @@ ${formattedTranscript}`;
         reframeTrack: [{ timelineMs: 0, cx: 0.5, cy: 0.36 }],
         zoomEvents,
         sfxEvents: planSfxEvents(zoomEvents, bp, captionWords),
+        visualCues,
         captionWords,
         silenceTightened: false,
         progressBar: true,
@@ -392,6 +481,20 @@ function heuristicCommandPatch(command: string): EDLPatch {
     patch.filmGrain = true;
   }
 
+  if (lower.includes("no cutaway") || lower.includes("no card") || lower.includes("keep speaker visible") || lower.includes("remove visual")) {
+    patch.visualsEnabled = false;
+  } else if (lower.includes("add card") || lower.includes("stat card") || lower.includes("add cutaway")) {
+    patch.visualsEnabled = true;
+  }
+
+  if (lower.includes("blur background") || lower.includes("bokeh")) {
+    patch.bgMode = "blur";
+  } else if (lower.includes("remove background") || lower.includes("dark background") || lower.includes("studio background")) {
+    patch.bgMode = "studio-dark";
+  } else if (lower.includes("original background") || lower.includes("normal background")) {
+    patch.bgMode = "original";
+  }
+
   return EDLPatchSchema.parse(patch);
 }
 
@@ -438,6 +541,8 @@ Only include fields the user asked to change. Schema:
   "voiceCleanup": "off"|"light"|"strong" (podcast background noise removal & vocal EQ),
   "bottomGradient": boolean (dark gradient scrim under captions for readability),
   "filmGrain": boolean,
+  "visualsEnabled": boolean (show/hide animated stat & concept cutaway cards),
+  "bgMode": "original"|"blur"|"studio-dark" (background blur/studio cutout mode),
   "color": {
     "preset": "natural"|"crisp-contrast"|"warm-podcast"|"cool-studio"|"bw-punch",
     "brightness": 0.6..1.5,

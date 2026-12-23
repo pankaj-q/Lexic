@@ -8,6 +8,7 @@ import {
   useVideoConfig,
 } from "remotion";
 import { CaptionsLayer } from "./CaptionsLayer.js";
+import { VisualCutawayLayer } from "./VisualCutawayLayer.js";
 import { computeReframeCenter, computeZoomScale } from "./utils.js";
 
 export interface ShortClipProps {
@@ -34,7 +35,11 @@ export const ShortClip: React.FC<ShortClipProps> = ({
   const objPos = `${Math.round(reframe.cx * 100)}% ${Math.round(reframe.cy * 100)}%`;
   const progressPct = Math.min(100, Math.max(0, (frame / Math.max(1, durationInFrames - 1)) * 100));
 
-  const filterCss = `brightness(${color.brightness}) contrast(${color.contrast}) saturate(${color.saturation})`;
+  const bgMode = clip.blueprint.camera.bgMode ?? "original";
+  const filterCss =
+    bgMode === "studio-dark"
+      ? `brightness(${Math.max(0.7, color.brightness * 0.88)}) contrast(${(color.contrast * 1.12).toFixed(2)}) saturate(${color.saturation})`
+      : `brightness(${color.brightness}) contrast(${color.contrast}) saturate(${color.saturation})`;
   const warmColor =
     color.warmth > 0
       ? `rgba(255, 165, 60, ${Math.min(0.28, color.warmth)})`
@@ -176,6 +181,9 @@ export const ShortClip: React.FC<ShortClipProps> = ({
           }}
         />
       )}
+
+      {/* Fullscreen/top visual cutaway cards (stat, quote, concept, or stock B-roll) */}
+      <VisualCutawayLayer cues={clip.visualCues} blueprint={clip.blueprint} />
 
       <CaptionsLayer words={clip.captionWords} blueprint={clip.blueprint} />
 
