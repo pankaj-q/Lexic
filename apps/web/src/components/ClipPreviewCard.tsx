@@ -123,9 +123,16 @@ export function ClipPreviewCard({
   }
 
   async function handleRenderAndDownload() {
+    // Instant re-download if this clip version is already rendered!
+    if (clip.status === "rendered" && clip.renderedVideoUrl) {
+      playUiSound("approve");
+      setFeedback("Downloading saved MP4…");
+      window.location.href = clip.renderedVideoUrl;
+      return;
+    }
     playUiSound("submit");
     setBusy("render");
-    setFeedback(null);
+    setFeedback("Rendering full edit (captions, zoom, SFX & visuals)…");
     try {
       const res = await fetch(
         `/api/jobs/${jobId}/clips/${clip.clipId}/render`,
@@ -134,14 +141,15 @@ export function ClipPreviewCard({
       const data = (await res.json()) as {
         clip?: ClipEDL;
         engine?: string;
+        warning?: string;
         error?: string;
       };
       if (!res.ok || !data.clip) {
         throw new Error(data.error ?? "Render failed");
       }
-      playUiSound("approve");
+      playUiSound(data.warning ? "error" : "approve");
       onUpdated(data.clip);
-      setFeedback(`Rendered (${data.engine}) — downloading…`);
+      setFeedback(data.warning ?? "Rendered full edit — downloading…");
       window.location.href = `/api/jobs/${jobId}/clips/${clip.clipId}/download`;
     } catch (err) {
       playUiSound("error");

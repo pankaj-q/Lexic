@@ -36,6 +36,12 @@ export async function POST(
     return NextResponse.json({
       clip: serializeClipForWeb(id, clip),
       engine: result.engine,
+      ...(result.engine === "ffmpeg-fallback"
+        ? {
+            warning:
+              "Exported with basic FFmpeg fallback (no captions/overlays). Check server logs for Remotion/Chromium details.",
+          }
+        : {}),
     });
   } catch (err) {
     return NextResponse.json(

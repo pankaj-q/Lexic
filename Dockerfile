@@ -2,10 +2,14 @@ FROM node:22-bookworm-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
+    chromium \
     ca-certificates \
     fonts-noto-core \
     fonts-noto-ui-core \
   && rm -rf /var/lib/apt/lists/*
+
+ENV REMOTION_BROWSER_EXECUTABLE=/usr/bin/chromium
+ENV PUPPETEER_SKIP_DOWNLOAD=true
 
 RUN corepack enable && corepack prepare pnpm@10.0.0 --activate
 

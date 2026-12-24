@@ -48,13 +48,48 @@ export async function GET(
   }
 
   const fileName = escapeContentDispositionFilename(path.basename(safePath));
+  const range = _req.headers.get("range");
+  if (range) {
+    const match = range.match(/^bytes=(\d*)-(\d*)$/);
+    if (!match) {
+      return new NextResponse(null, {
+        status: 416,
+        headers: { "Content-Range": `bytes */${stat.size}` },
+      });
+    }
+    const start = match[1] ? Number(match[1]) : 0;
+    const end = match[2] ? Number(match[2]) : stat.size - 1;
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= stat.size || end < start) {
+      return new NextResponse(null, {
+        status: 416,
+        headers: { "Content-Range": `bytes */${stat.size}` },
+      });
+    }
+    const clampedEnd = Math.min(end, stat.size - 1);
+    const stream = fs.createReadStream(safePath, { start, end: clampedEnd });
+    return new NextResponse(Readable.toWeb(stream) as ReadableStream, {
+      status: 206,
+      headers: {
+        "Content-Range": `bytes ${start}-${clampedEnd}/${stat.size}`,
+        "Accept-Ranges": "bytes",
+        "Content-Type": "video/mp4",
+        "Content-Length": String(clampedEnd - start + 1),
+        "Content-Disposition": `attachment; filename="${fileName}"`,
+        "Cache-Control": "private, max-age=3600",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }
+
   const stream = fs.createReadStream(safePath);
   return new NextResponse(Readable.toWeb(stream) as ReadableStream, {
     status: 200,
     headers: {
+      "Accept-Ranges": "bytes",
       "Content-Type": "video/mp4",
       "Content-Length": String(stat.size),
       "Content-Disposition": `attachment; filename="${fileName}"`,
+      "Cache-Control": "private, max-age=3600",
       "X-Content-Type-Options": "nosniff",
     },
   });

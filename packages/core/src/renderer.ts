@@ -1,4 +1,6 @@
+import fsSync from "node:fs";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import type { ClipEDL } from "@lexic/schema";
 import {
@@ -12,6 +14,49 @@ import { ensureSfxAssets } from "./sfx.js";
 
 const LOCAL_UPLOAD_IMAGE_RE = /^\/api\/uploads\/images\/(img_[a-f0-9]{16})$/;
 const IMAGE_EXTS = [".jpg", ".jpeg", ".png", ".webp"] as const;
+
+let cachedBundleEntry = "";
+let cachedBundleLocation = "";
+let pendingBundlePromise: Promise<string> | null = null;
+
+function resolveBrowserExecutable(): string | undefined {
+  const fromEnv = process.env.REMOTION_BROWSER_EXECUTABLE?.trim();
+  if (fromEnv && fsSync.existsSync(fromEnv)) return fromEnv;
+  for (const p of ["/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/google-chrome"]) {
+    if (fsSync.existsSync(p)) return p;
+  }
+  return undefined;
+}
+
+async function getOrBuildRemotionBundle(
+  bundlerMod: typeof import("@remotion/bundler"),
+  entryPoint: string,
+): Promise<string> {
+  if (cachedBundleEntry === entryPoint && cachedBundleLocation) {
+    const exists = await fs
+      .stat(cachedBundleLocation)
+      .then((s) => s.isDirectory())
+      .catch(() => false);
+    if (exists) return cachedBundleLocation;
+  }
+
+  if (pendingBundlePromise && cachedBundleEntry === entryPoint) {
+    return pendingBundlePromise;
+  }
+
+  cachedBundleEntry = entryPoint;
+  pendingBundlePromise = bundlerMod
+    .bundle({ entryPoint })
+    .then((loc) => {
+      cachedBundleLocation = loc;
+      return loc;
+    })
+    .finally(() => {
+      pendingBundlePromise = null;
+    });
+
+  return pendingBundlePromise;
+}
 
 async function resolveClipImagesForRender(clip: ClipEDL): Promise<ClipEDL> {
   if (!clip.visualCues || clip.visualCues.length === 0) return clip;
@@ -128,9 +173,21 @@ export async function renderClipToMp4(
         const rendererSpec = "@remotion/renderer";
         const bundlerMod = (await import(/* webpackIgnore: true */ bundlerSpec)) as typeof import("@remotion/bundler");
         const rendererMod = (await import(/* webpackIgnore: true */ rendererSpec)) as typeof import("@remotion/renderer");
-        const bundleLocation = await bundlerMod.bundle({
-          entryPoint: opts.remotionEntryPath,
-        });
+        const t0 = Date.now();
+        const bundleLocation = await getOrBuildRemotionBundle(
+          bundlerMod,
+          opts.remotionEntryPath,
+        );
+        const browserExecutable = resolveBrowserExecutable();
+        const chromiumOptions = {
+          disableWebSecurity: true,
+          gl: "swangle" as const,
+        };
+        const envConc = Number(process.env.REMOTION_CONCURRENCY ?? 0);
+        const concurrency =
+          Number.isFinite(envConc) && envConc >= 1
+            ? Math.min(8, Math.floor(envConc))
+            : Math.max(1, Math.min(2, os.cpus().length || 1));
 
         const renderReadyClip = await resolveClipImagesForRender(opts.clip);
         const inputProps = {
@@ -144,6 +201,8 @@ export async function renderClipToMp4(
           serveUrl: bundleLocation,
           id: "LexicShortClip",
           inputProps,
+          browserExecutable,
+          chromiumOptions,
         });
 
         await rendererMod.renderMedia({
@@ -152,8 +211,19 @@ export async function renderClipToMp4(
           codec: "h264",
           outputLocation: opts.outPath,
           inputProps,
-          chromiumOptions: { disableWebSecurity: true },
+          overwrite: true,
+          imageFormat: "jpeg",
+          jpegQuality: 88,
+          x264Preset: "veryfast",
+          crf: 22,
+          concurrency,
+          browserExecutable,
+          chromiumOptions,
         });
+
+        console.info(
+          `[Lexic Render] Full Remotion export done in ${((Date.now() - t0) / 1000).toFixed(1)}s (concurrency=${concurrency}, browser=${browserExecutable ?? "remotion-default"})`,
+        );
 
         return {
           outPath: opts.outPath,
@@ -162,9 +232,9 @@ export async function renderClipToMp4(
           sfxCount: mixedSfxCount,
         };
       } catch (err) {
-        console.warn(
-          "Remotion render unavailable, falling back to FFmpeg crop/grade:",
-          err instanceof Error ? err.message : err,
+        console.error(
+          "[Lexic Render] Remotion render FAILED — falling back to FFmpeg crop/grade (NO captions/overlays!):",
+          err instanceof Error ? err.stack ?? err.message : err,
         );
       }
     }
