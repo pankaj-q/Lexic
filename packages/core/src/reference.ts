@@ -1,4 +1,6 @@
 import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import {
   type ColorPreset,
@@ -9,7 +11,7 @@ import {
 } from "@lexic/schema";
 import { z } from "zod";
 import { probeVideo, runProcess } from "./ffmpeg.js";
-import type { LLMClient } from "./providers/llm.js";
+import type { LLMClient, LLMImagePart } from "./providers/llm.js";
 
 export interface ReferenceSignals {
   durationMs: number;
@@ -26,17 +28,38 @@ export interface ReferenceSignals {
   audioRmsDb?: number;   // rough loudness energy
 }
 
+const HexColorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+const PillColorSchema = z
+  .string()
+  .regex(
+    /^(#[0-9a-fA-F]{6}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\))$/,
+  )
+  .nullable();
+
 const StyleMoodInferenceSchema = z.object({
   name: z.string().min(1).max(40),
   tagline: z.string().min(1).max(120),
   basePreset: z.enum(["bold-viral", "clean-studio", "warm-podcast"]),
-  captionActiveColor: z
-    .string()
-    .regex(/^#[0-9a-fA-F]{6}$/)
-    .optional(),
+  captionActiveColor: HexColorSchema.optional(),
+  captionBaseColor: HexColorSchema.optional(),
+  captionEmphasisColor: HexColorSchema.optional(),
+  captionOutlineColor: HexColorSchema.optional(),
+  captionPillBg: PillColorSchema.optional(),
+  captionFontSizePx: z.number().min(36).max(96).optional(),
+  captionFontWeight: z.number().int().min(500).max(900).optional(),
+  captionPositionYPercent: z.number().min(28).max(76).optional(),
+  captionStrokePx: z.number().min(0).max(10).optional(),
+  captionAnimation: z.enum(["spring-pop", "fade-rise", "highlight-slide"]).optional(),
   uppercase: z.boolean().optional(),
   wordsPerLine: z.number().int().min(1).max(6).optional(),
+  reframeMode: z.enum(["center", "active-speaker", "podcast-split"]).optional(),
+  zoomsPerMin: z.number().min(0).max(4).optional(),
+  punchInScale: z.number().min(1.06).max(1.26).optional(),
+  filmGrain: z.boolean().optional(),
+  vignette: z.number().min(0).max(0.45).optional(),
   enableSfx: z.boolean().optional(),
+  enableWordSfx: z.boolean().optional(),
+  enableZoomOutClick: z.boolean().optional(),
 });
 
 function clamp(v: number, min: number, max: number): number {
@@ -83,15 +106,23 @@ export function buildBlueprintFromSignals(opts: {
       : clamp(0.8 + s.avgSaturation * 0.65, 0.82, 1.35);
   const warmth = clamp(s.warmth, -0.2, 0.22);
 
-  // Higher cut cadence & tighter silence ratio -> punchier snap zooms & tighter pacing
+  // Keep zooms genuinely restrained & purposeful (no dizzying zoom spam!)
   const silenceBonus =
-    typeof s.silenceRatio === "number" ? (1 - s.silenceRatio) * 1.4 : 0;
-  const zoomsPerMin = clamp(
-    Math.round((s.cutsPerMin * 0.35 + s.motionEnergy * 4 + silenceBonus) * 2) / 2,
-    2.5,
-    8,
+    typeof s.silenceRatio === "number" ? (1 - s.silenceRatio) * 0.5 : 0;
+  const computedZooms = clamp(
+    Math.round((s.cutsPerMin * 0.1 + s.motionEnergy * 1.6 + silenceBonus) * 2) / 2,
+    1.5,
+    3.5,
   );
-  const punchInScale = clamp(1.1 + s.motionEnergy * 0.16, 1.1, 1.26);
+  const zoomsPerMin =
+    typeof opts.llmHint?.zoomsPerMin === "number"
+      ? clamp(opts.llmHint.zoomsPerMin, 0, 4)
+      : computedZooms;
+  const punchInScale = clamp(
+    opts.llmHint?.punchInScale ?? 1.12 + s.motionEnergy * 0.1,
+    1.08,
+    1.26,
+  );
   const derivedGap =
     typeof s.silenceRatio === "number" && s.silenceRatio < 0.14
       ? 260
@@ -123,18 +154,38 @@ export function buildBlueprintFromSignals(opts: {
     },
     captions: {
       ...bp.captions,
+      fontSizePx: opts.llmHint?.captionFontSizePx
+        ? Math.round(clamp(opts.llmHint.captionFontSizePx, 36, 96))
+        : bp.captions.fontSizePx,
+      fontWeight: opts.llmHint?.captionFontWeight ?? bp.captions.fontWeight,
       uppercase: opts.llmHint?.uppercase ?? bp.captions.uppercase,
       wordsPerLine: opts.llmHint?.wordsPerLine ?? bp.captions.wordsPerLine,
+      positionYPercent: opts.llmHint?.captionPositionYPercent
+        ? Math.round(clamp(opts.llmHint.captionPositionYPercent, 28, 76))
+        : bp.captions.positionYPercent,
+      strokePx:
+        typeof opts.llmHint?.captionStrokePx === "number"
+          ? clamp(opts.llmHint.captionStrokePx, 0, 10)
+          : bp.captions.strokePx,
+      animation: opts.llmHint?.captionAnimation ?? bp.captions.animation,
       colors: {
         ...bp.captions.colors,
+        base: opts.llmHint?.captionBaseColor ?? bp.captions.colors.base,
         active: opts.llmHint?.captionActiveColor ?? bp.captions.colors.active,
+        emphasis: opts.llmHint?.captionEmphasisColor ?? bp.captions.colors.emphasis,
+        outline: opts.llmHint?.captionOutlineColor ?? bp.captions.colors.outline,
+        pillBg:
+          opts.llmHint?.captionPillBg !== undefined
+            ? opts.llmHint.captionPillBg
+            : bp.captions.colors.pillBg,
       },
     },
     camera: {
       ...bp.camera,
+      reframeMode: opts.llmHint?.reframeMode ?? bp.camera.reframeMode,
       zoomsPerMin,
       punchInScale: Number(punchInScale.toFixed(2)),
-      slowZoomScale: Number(clamp(punchInScale - 0.08, 1.04, 1.16).toFixed(2)),
+      slowZoomScale: Number(clamp(punchInScale - 0.06, 1.04, 1.14).toFixed(2)),
     },
     color: {
       preset: inferColorPreset(s),
@@ -142,17 +193,28 @@ export function buildBlueprintFromSignals(opts: {
       contrast: Number(contrast.toFixed(2)),
       saturation: Number(saturation.toFixed(2)),
       warmth: Number(warmth.toFixed(2)),
-      vignette: baseId === "warm-podcast" ? 0.26 : baseId === "bold-viral" ? 0.2 : 0.14,
+      vignette:
+        typeof opts.llmHint?.vignette === "number"
+          ? Number(clamp(opts.llmHint.vignette, 0, 0.45).toFixed(2))
+          : baseId === "warm-podcast"
+            ? 0.24
+            : baseId === "bold-viral"
+              ? 0.18
+              : 0.12,
       // Always apply subtle readability polish beyond raw reference
       bottomGradient: true,
-      filmGrain: baseId === "warm-podcast" || s.avgContrast > 0.62,
+      filmGrain:
+        typeof opts.llmHint?.filmGrain === "boolean"
+          ? opts.llmHint.filmGrain
+          : baseId === "warm-podcast" || s.avgContrast > 0.65,
     },
     audio: {
       ...bp.audio,
       voiceCleanup: "light",
       enableSfx: opts.llmHint?.enableSfx ?? s.cutsPerMin >= 8,
-      enableWordSfx: opts.llmHint?.enableSfx ?? s.cutsPerMin >= 10,
-      sfxGainDb: s.cutsPerMin >= 16 ? -14 : -16,
+      enableWordSfx: opts.llmHint?.enableWordSfx ?? opts.llmHint?.enableSfx ?? s.cutsPerMin >= 12,
+      enableZoomOutClick: opts.llmHint?.enableZoomOutClick ?? true,
+      sfxGainDb: s.cutsPerMin >= 16 ? -15 : -17,
     },
   });
 }
@@ -290,23 +352,129 @@ async function measureSignalsWithFfmpeg(videoPath: string): Promise<ReferenceSig
   };
 }
 
+function isRemoteWorker(workerUrl: string): boolean {
+  try {
+    const h = new URL(workerUrl).hostname.toLowerCase();
+    return h !== "localhost" && h !== "127.0.0.1" && h !== "::1";
+  } catch {
+    return false;
+  }
+}
+
+async function extractReferenceKeyframes(
+  videoPath: string,
+  durationMs: number,
+  count = 5,
+): Promise<LLMImagePart[]> {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "lexic-ref-frames-"));
+  const parts: LLMImagePart[] = [];
+  const safeDurSec = Math.max(2, Math.min(60, durationMs / 1000));
+  const slots = Array.from({ length: count }, (_, i) =>
+    Number((((i + 0.5) / count) * safeDurSec).toFixed(2)),
+  );
+
+  try {
+    for (let i = 0; i < slots.length; i++) {
+      const outPath = path.join(tmpDir, `frame_${i}.jpg`);
+      try {
+        await runProcess("ffmpeg", [
+          "-y",
+          "-ss",
+          String(slots[i]),
+          "-i",
+          videoPath,
+          "-frames:v",
+          "1",
+          "-vf",
+          "scale=512:-2",
+          "-q:v",
+          "4",
+          outPath,
+        ]);
+        const bytes = await fs.readFile(outPath);
+        if (bytes.byteLength > 500 && bytes.byteLength < 600_000) {
+          parts.push({
+            mimeType: "image/jpeg",
+            base64: bytes.toString("base64"),
+          });
+        }
+      } catch {
+        // Skip individual frame extraction errors cleanly
+      }
+    }
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => undefined);
+  }
+  return parts;
+}
+
 async function trySidecarSignals(
   videoPath: string,
   workerUrl: string,
   workerApiKey?: string,
 ): Promise<Partial<ReferenceSignals> | null> {
+  const baseUrl = workerUrl.replace(/\/$/, "");
+  const remote = isRemoteWorker(baseUrl);
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 6000);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let proxyPath: string | null = null;
   try {
-    const headers: Record<string, string> = { "Content-Type": "application/json" };
-    if (workerApiKey) headers["X-Worker-Key"] = workerApiKey;
-    const res = await fetch(`${workerUrl.replace(/\/$/, "")}/analyze-style`, {
-      method: "POST",
-      headers,
-      signal: controller.signal,
-      body: JSON.stringify({ video_path: videoPath }),
-    });
-    if (!res.ok) return null;
+    let res: Response;
+    if (remote) {
+      proxyPath = path.join(
+        os.tmpdir(),
+        `lexic_style_proxy_${crypto.randomBytes(6).toString("hex")}.mp4`,
+      );
+      await runProcess("ffmpeg", [
+        "-y",
+        "-i",
+        videoPath,
+        "-t",
+        "35",
+        "-an",
+        "-vf",
+        "fps=3,scale=360:-2",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-crf",
+        "32",
+        "-pix_fmt",
+        "yuv420p",
+        proxyPath,
+      ]);
+      const buf = await fs.readFile(proxyPath);
+      const form = new FormData();
+      form.append(
+        "video",
+        new Blob([new Uint8Array(buf)], { type: "video/mp4" }),
+        "ref_proxy.mp4",
+      );
+      const headers: Record<string, string> = {};
+      if (workerApiKey) headers["X-Worker-Key"] = workerApiKey;
+      timer = setTimeout(() => controller.abort(), 20_000);
+      res = await fetch(`${baseUrl}/analyze-style-upload`, {
+        method: "POST",
+        headers,
+        signal: controller.signal,
+        body: form,
+      });
+    } else {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (workerApiKey) headers["X-Worker-Key"] = workerApiKey;
+      timer = setTimeout(() => controller.abort(), 8_000);
+      res = await fetch(`${baseUrl}/analyze-style`, {
+        method: "POST",
+        headers,
+        signal: controller.signal,
+        body: JSON.stringify({ video_path: videoPath }),
+      });
+    }
+    if (!res.ok) {
+      console.warn(`Reference sidecar returned HTTP ${res.status}`);
+      return null;
+    }
     const data = (await res.json()) as {
       cuts_per_min?: number;
       avg_brightness?: number;
@@ -323,10 +491,14 @@ async function trySidecarSignals(
       ...(typeof data.warmth === "number" ? { warmth: data.warmth } : {}),
       ...(typeof data.motion_energy === "number" ? { motionEnergy: data.motion_energy } : {}),
     };
-  } catch {
+  } catch (err) {
+    console.warn("Reference sidecar skipped:", err instanceof Error ? err.message : err);
     return null;
   } finally {
-    clearTimeout(timer);
+    if (timer) clearTimeout(timer);
+    if (proxyPath) {
+      await fs.rm(proxyPath, { force: true }).catch(() => undefined);
+    }
   }
 }
 
@@ -336,7 +508,11 @@ export async function extractReferenceStyle(opts: {
   workerUrl: string;
   workerApiKey?: string;
   llm: LLMClient | null;
-}): Promise<{ blueprint: StyleBlueprint; signals: ReferenceSignals; analyzer: "ffmpeg" | "ffmpeg+sidecar" }> {
+}): Promise<{
+  blueprint: StyleBlueprint;
+  signals: ReferenceSignals;
+  analyzer: "ffmpeg" | "ffmpeg+sidecar" | "ffmpeg+vision" | "ffmpeg+sidecar+vision";
+}> {
   const ffSignals = await measureSignalsWithFfmpeg(opts.referenceVideoPath);
   const sidecarSignals = await trySidecarSignals(
     opts.referenceVideoPath,
@@ -349,24 +525,54 @@ export async function extractReferenceStyle(opts: {
     ...(sidecarSignals ?? {}),
   };
 
+  // Extract 5 real JPEG keyframes so Gemini Vision can ACTUALLY SEE captions, colors, layout & framing!
+  const useVision = Boolean(opts.llm && opts.llm.supportsVision !== false);
+  const keyframes = useVision
+    ? await extractReferenceKeyframes(opts.referenceVideoPath, signals.durationMs, 5)
+    : [];
+
   let llmHint: z.infer<typeof StyleMoodInferenceSchema> | null = null;
   if (opts.llm) {
     try {
       const raw = await opts.llm.completeJson({
-        system: `You convert measured short-video editing metrics into a concise reusable StyleBlueprint summary.
-Return STRICT JSON:
+        system: `You are Lexic's senior video editor cloning a REFERENCE SHORT VIDEO with surgical precision.
+${keyframes.length > 0 ? `You are given ${keyframes.length} real keyframes sampled across the reference video. Visually inspect them carefully:` : "Analyze the measured metrics carefully:"}
+- Exact **caption highlight/active color**, base text color, emphasis color, outline color, and whether captions sit inside a dark/colored **pill box** (`captionPillBg`).
+- Exact **caption font size** (36–96px on a 1080×1920 canvas), **weight**, **stroke**, **vertical position** (`positionYPercent`: 28=upper, 50=center, 70=lower-third), **uppercase vs sentence case**, and **words per line** (1–6).
+- Exact **framing** (`active-speaker` single talking head, `podcast-split` stacked 2-speaker, or `center`).
+- Exact **zoom restraint** (`zoomsPerMin`: keep 0–4 max! Only recommend punchy zooms when the reference actually uses zoom cuts — never spam zooms).
+- Exact **film grain**, **vignette**, and **SFX restraint**.
+
+Return STRICT JSON matching:
 {
   "name": "2-3 word catchy style name",
-  "tagline": "short 1-line description of pacing & mood",
+  "tagline": "short 1-line description of cloned style & pacing",
   "basePreset": "bold-viral" | "clean-studio" | "warm-podcast",
   "captionActiveColor": "#RRGGBB",
+  "captionBaseColor": "#RRGGBB",
+  "captionEmphasisColor": "#RRGGBB",
+  "captionOutlineColor": "#RRGGBB",
+  "captionPillBg": "rgba(r,g,b,a)" | null,
+  "captionFontSizePx": 36..96,
+  "captionFontWeight": 500..900,
+  "captionPositionYPercent": 28..76,
+  "captionStrokePx": 0..10,
+  "captionAnimation": "spring-pop" | "fade-rise" | "highlight-slide",
   "uppercase": boolean,
-  "wordsPerLine": 2..5,
-  "enableSfx": boolean
+  "wordsPerLine": 1..6,
+  "reframeMode": "active-speaker" | "podcast-split" | "center",
+  "zoomsPerMin": 0..4,
+  "punchInScale": 1.06..1.26,
+  "filmGrain": boolean,
+  "vignette": 0..0.45,
+  "enableSfx": boolean,
+  "enableWordSfx": boolean,
+  "enableZoomOutClick": boolean
 }`,
         user: `Reference filename: ${path.basename(opts.referenceVideoPath)}
 User requested name: ${opts.name ?? "(auto)"}
-Measured metrics:
+Measured FFmpeg/CV signals:
+- duration: ${(signals.durationMs / 1000).toFixed(1)}s (${signals.width}x${signals.height} @ ${signals.fps}fps)
 - cutsPerMin: ${signals.cutsPerMin}
 - motionEnergy (0-1): ${signals.motionEnergy}
 - avgBrightness (0-1): ${signals.avgBrightness}
@@ -381,10 +587,15 @@ Measured metrics:
             ? `\n- audioRmsDb: ${signals.audioRmsDb} dB`
             : ""
         }`,
-        temperature: 0.3,
+        temperature: 0.2,
+        images: keyframes.length > 0 ? keyframes : undefined,
       });
       llmHint = StyleMoodInferenceSchema.parse(raw);
-    } catch {
+    } catch (err) {
+      console.warn(
+        "Reference vision analysis fallback to signals:",
+        err instanceof Error ? err.message : err,
+      );
       llmHint = null;
     }
   }
@@ -396,9 +607,22 @@ Measured metrics:
     llmHint,
   });
 
+  const analyzer =
+    sidecarSignals && keyframes.length > 0 && llmHint
+      ? "ffmpeg+sidecar+vision"
+      : keyframes.length > 0 && llmHint
+        ? "ffmpeg+vision"
+        : sidecarSignals
+          ? "ffmpeg+sidecar"
+          : "ffmpeg";
+
+  console.info(
+    `[Lexic Reference] analyzer=${analyzer} frames=${keyframes.length} style="${blueprint.name}" active=${blueprint.captions.colors.active} y=${blueprint.captions.positionYPercent}% zooms=${blueprint.camera.zoomsPerMin}/min cuts=${signals.cutsPerMin}/min`,
+  );
+
   return {
     blueprint,
     signals,
-    analyzer: sidecarSignals ? "ffmpeg+sidecar" : "ffmpeg",
+    analyzer,
   };
 }

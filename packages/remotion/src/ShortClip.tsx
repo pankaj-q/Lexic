@@ -32,7 +32,31 @@ export const ShortClip: React.FC<ShortClipProps> = ({
   const zoomScale = computeZoomScale(clip.zoomEvents, currentMs, fps);
   const reframe = computeReframeCenter(clip.reframeTrack, currentMs);
   const reframeMode = clip.blueprint.camera.reframeMode;
-  const objPos = `${Math.round(reframe.cx * 100)}% ${Math.round(reframe.cy * 100)}%`;
+
+  // Exact CSS object-position math so an off-center tracked speaker lands at TRUE 50% horizontal center
+  // (naive objectPosition: cx% aligns 25% of video to 25% of screen instead of centering them!)
+  const targetW = clip.blueprint.resolution.width || 1080;
+  const targetH = clip.blueprint.resolution.height || 1920;
+  const targetAspect = targetW / Math.max(1, targetH);
+  const srcAspect =
+    clip.sourceWidth && clip.sourceHeight && clip.sourceHeight > 0
+      ? clip.sourceWidth / clip.sourceHeight
+      : 16 / 9;
+
+  let objPosX = reframe.cx * 100;
+  let objPosY = reframe.cy * 100;
+  if (srcAspect > targetAspect * 1.02) {
+    const scaledW = targetH * srcAspect;
+    const overflowX = Math.max(1, scaledW - targetW);
+    const ratio = (reframe.cx * scaledW - targetW * 0.5) / overflowX;
+    objPosX = Math.min(100, Math.max(0, ratio * 100));
+  } else if (targetAspect > srcAspect * 1.02) {
+    const scaledH = targetW / Math.max(0.01, srcAspect);
+    const overflowY = Math.max(1, scaledH - targetH);
+    const ratio = (reframe.cy * scaledH - targetH * 0.42) / overflowY;
+    objPosY = Math.min(100, Math.max(0, ratio * 100));
+  }
+  const objPos = `${objPosX.toFixed(1)}% ${objPosY.toFixed(1)}%`;
   const progressPct = Math.min(100, Math.max(0, (frame / Math.max(1, durationInFrames - 1)) * 100));
 
   const bgMode = clip.blueprint.camera.bgMode ?? "original";
@@ -54,7 +78,8 @@ export const ShortClip: React.FC<ShortClipProps> = ({
       <AbsoluteFill
         style={{
           transform: `scale(${zoomScale})`,
-          transformOrigin: objPos,
+          // Speaker is already centered in the 9:16 crop -> always zoom into centered eyes (50% 38%)
+          transformOrigin: "50% 38%",
           filter: filterCss,
         }}
       >

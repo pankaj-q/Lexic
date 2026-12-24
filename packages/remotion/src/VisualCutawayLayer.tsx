@@ -8,6 +8,7 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
+import { ConceptGraphicBadge } from "./ConceptGraphics.js";
 
 const FONT_STACK =
   "'Plus Jakarta Sans', 'Noto Sans Devanagari', 'Kohinoor Devanagari', 'Inter', system-ui, sans-serif";
@@ -57,7 +58,7 @@ export const VisualCutawayLayer: React.FC<VisualCutawayLayerProps> = ({
   });
 
   // Top floating concept card (keeps speaker visible underneath!)
-  if (active.layout === "top-card" || active.type === "concept-card") {
+  if (active.layout === "top-card") {
     return (
       <div
         style={{
@@ -88,16 +89,20 @@ export const VisualCutawayLayer: React.FC<VisualCutawayLayerProps> = ({
             maxWidth: "100%",
           }}
         >
-          <span
-            style={{
-              width: 22,
-              height: 22,
-              borderRadius: 99,
-              flexShrink: 0,
-              backgroundColor: accent,
-              boxShadow: `0 0 22px ${accent}`,
-            }}
-          />
+          {active.graphic ? (
+            <ConceptGraphicBadge graphic={active.graphic} accent={accent} size={96} />
+          ) : (
+            <span
+              style={{
+                width: 22,
+                height: 22,
+                borderRadius: 99,
+                flexShrink: 0,
+                backgroundColor: accent,
+                boxShadow: `0 0 22px ${accent}`,
+              }}
+            />
+          )}
           <div>
             <div
               style={{
@@ -474,9 +479,18 @@ export const VisualCutawayLayer: React.FC<VisualCutawayLayerProps> = ({
           </div>
         ) : (
           <>
+            {active.graphic && (
+              <div style={{ display: "flex", justifyContent: "center", marginBottom: 30 }}>
+                <ConceptGraphicBadge graphic={active.graphic} accent={accent} size={172} />
+              </div>
+            )}
             <div
               style={{
-                fontSize: active.headline.length <= 6 ? 196 : 138,
+                fontSize: active.graphic
+                  ? 104
+                  : active.headline.length <= 6
+                    ? 196
+                    : 138,
                 fontWeight: 900,
                 lineHeight: 0.96,
                 letterSpacing: "-0.05em",

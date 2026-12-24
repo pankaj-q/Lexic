@@ -72,30 +72,12 @@ export function computeZoomScale(
     const tailMs = ev.endMs - currentMs;
 
     if (ev.easing === "snap-punch") {
-      // Senior-editor instant jump-cut zoom: 1-2 frame snap IN, hold tight, 1-2 frame snap OUT
-      const snapInMs = Math.min(48, duration * 0.12);
-      const snapOutMs = Math.min(64, duration * 0.14);
-      const enter =
-        localMs < snapInMs
-          ? interpolate(localMs, [0, snapInMs], [0, 1], {
-              extrapolateLeft: "clamp",
-              extrapolateRight: "clamp",
-              easing: Easing.out(Easing.cubic),
-            })
-          : 1;
-      const exit =
-        tailMs < snapOutMs
-          ? interpolate(tailMs, [0, snapOutMs], [0, 1], {
-              extrapolateLeft: "clamp",
-              extrapolateRight: "clamp",
-              easing: Easing.out(Easing.quad),
-            })
-          : 1;
-      scale = Math.max(scale, 1 + (ev.scale - 1) * enter * exit);
+      // True jump-cut snap zoom: instant BIG on frame 1 (no slow ramp!), hold steady, crisp snap back out
+      scale = Math.max(scale, ev.scale);
     } else if (ev.easing === "punch-in-out") {
-      // Fast energetic punch-in + crisp release (great for numbers, hooks & punchlines)
-      const inMs = Math.min(75, duration * 0.16);
-      const outMs = Math.min(130, duration * 0.2);
+      // Crisp 1-2 frame punch-in + snappy release back to 1.0x
+      const inMs = Math.min(40, duration * 0.1);
+      const outMs = Math.min(48, duration * 0.12);
       const enter = interpolate(localMs, [0, inMs], [0, 1], {
         extrapolateLeft: "clamp",
         extrapolateRight: "clamp",
@@ -104,7 +86,7 @@ export function computeZoomScale(
       const exit = interpolate(tailMs, [0, outMs], [0, 1], {
         extrapolateLeft: "clamp",
         extrapolateRight: "clamp",
-        easing: Easing.out(Easing.cubic),
+        easing: Easing.out(Easing.exp),
       });
       scale = Math.max(scale, 1 + (ev.scale - 1) * Math.min(enter, exit));
     } else if (ev.easing === "spring") {

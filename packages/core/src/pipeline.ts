@@ -169,6 +169,8 @@ export class Lexic {
       let clips = await selectClipsAndDirect({
         jobId: id,
         sourceVideoPath: job.sourceVideoPath,
+        sourceWidth: meta.width,
+        sourceHeight: meta.height,
         sourceDurationMs: meta.durationMs,
         transcript,
         prompt: job.prompt,

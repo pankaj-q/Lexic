@@ -29,6 +29,7 @@ const KEYWORD_PALETTE: SfxType[] = ["click", "pop", "blip", "typewriter", "ping"
 
 const ZOOM_OPEN_PALETTE: SfxType[] = ["whoosh", "air_swipe", "whip_whoosh", "low_pass"];
 const ZOOM_ACCENT_PALETTE: SfxType[] = ["impact_soft", "sub_drop", "punch_kick", "pop", "chime"];
+const ZOOM_OUT_CLICK_PALETTE: SfxType[] = ["click", "tick", "shutter"];
 
 function pickNonRepeating(palette: SfxType[], prev: SfxType | null, idx: number): SfxType {
   const picked = palette[idx % palette.length]!;
@@ -137,12 +138,14 @@ export function planSfxEvents(
   const gainDb = blueprint.audio.sfxGainDb ?? -14;
   const zoomSfx: SfxEvent[] = [];
   let prevZoomType: SfxType | null = null;
+  const allowZoomOutClick = blueprint.audio.enableZoomOutClick !== false;
+  const clickGainDb = Math.max(-28, Math.min(-18, gainDb - 5));
 
-  zoomEvents.slice(0, 5).forEach((z, idx) => {
+  zoomEvents.slice(0, 4).forEach((z, idx) => {
     const isSnap = z.easing === "snap-punch" || z.easing === "punch-in-out";
     let type: SfxType;
     if (idx === 0) {
-      type = "whoosh";
+      type = isSnap ? "impact_soft" : "whoosh";
     } else if (isSnap) {
       type = pickNonRepeating(ZOOM_ACCENT_PALETTE, prevZoomType, idx);
     } else {
@@ -166,6 +169,17 @@ export function planSfxEvents(
           : gainDb,
     });
     prevZoomType = type;
+
+    // Crisp, subtle clicky sound when snapping back OUT from a zoom!
+    if (allowZoomOutClick && z.endMs > z.startMs + 600) {
+      const clickType = ZOOM_OUT_CLICK_PALETTE[idx % ZOOM_OUT_CLICK_PALETTE.length]!;
+      zoomSfx.push({
+        id: `sfx_out_${idx + 1}`,
+        type: clickType,
+        atMs: Math.max(0, Math.round(z.endMs - 20)),
+        gainDb: clickType === "shutter" ? clickGainDb - 2 : clickGainDb,
+      });
+    }
   });
 
   const wordSfx = captionWords?.length

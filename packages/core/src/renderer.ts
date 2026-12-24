@@ -169,6 +169,11 @@ export async function renderClipToMp4(
       }
     }
 
+    const avgCx =
+      opts.clip.reframeTrack.length > 0
+        ? opts.clip.reframeTrack.reduce((acc, k) => acc + k.cx, 0) /
+          opts.clip.reframeTrack.length
+        : 0.5;
     await renderSimpleFfmpegFallback({
       clipPath: baseVideoPath,
       outPath: opts.outPath,
@@ -177,6 +182,7 @@ export async function renderClipToMp4(
       brightness: opts.clip.blueprint.color.brightness,
       contrast: opts.clip.blueprint.color.contrast,
       saturation: opts.clip.blueprint.color.saturation,
+      cropCenterX: avgCx,
     });
 
     return {

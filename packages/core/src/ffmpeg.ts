@@ -334,10 +334,13 @@ export async function renderSimpleFfmpegFallback(opts: {
   brightness: number;
   contrast: number;
   saturation: number;
+  cropCenterX?: number;
 }): Promise<string> {
   await fs.mkdir(path.dirname(opts.outPath), { recursive: true });
   const b = (opts.brightness - 1).toFixed(3);
-  const vf = `scale=${opts.width}:${opts.height}:force_original_aspect_ratio=increase,crop=${opts.width}:${opts.height},eq=brightness=${b}:contrast=${opts.contrast.toFixed(3)}:saturation=${opts.saturation.toFixed(3)}`;
+  const cx = Math.min(0.9, Math.max(0.1, opts.cropCenterX ?? 0.5));
+  const cropXExpr = `max(0\\,min(iw-${opts.width}\\,iw*${cx.toFixed(3)}-${Math.round(opts.width / 2)}))`;
+  const vf = `scale=${opts.width}:${opts.height}:force_original_aspect_ratio=increase,crop=${opts.width}:${opts.height}:${cropXExpr}:(ih-${opts.height})/2,eq=brightness=${b}:contrast=${opts.contrast.toFixed(3)}:saturation=${opts.saturation.toFixed(3)}`;
   await runProcess("ffmpeg", [
     "-y",
     "-i",

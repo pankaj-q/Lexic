@@ -158,6 +158,10 @@ export function applyEDLPatch(
     next.blueprint.audio.enableWordSfx = patch.wordSfxEnabled;
     if (patch.wordSfxEnabled) next.blueprint.audio.enableSfx = true;
   }
+  if (typeof patch.zoomOutClickEnabled === "boolean") {
+    next.blueprint.audio.enableZoomOutClick = patch.zoomOutClickEnabled;
+    if (patch.zoomOutClickEnabled) next.blueprint.audio.enableSfx = true;
+  }
   if (typeof patch.sfxGainDb === "number") {
     next.blueprint.audio.sfxGainDb = Math.max(-30, Math.min(-8, patch.sfxGainDb));
   }
@@ -176,9 +180,35 @@ export function applyEDLPatch(
   if (patch.visualsEnabled === false) {
     next.visualCues = [];
   }
+  if (typeof patch.removeVisualCueAtMs === "number") {
+    const target = patch.removeVisualCueAtMs;
+    next.visualCues = (next.visualCues ?? []).filter(
+      (vc) => Math.abs((vc.startMs + vc.endMs) / 2 - target) > 3500 && !(target >= vc.startMs - 500 && target <= vc.endMs + 500),
+    );
+  }
+  if (patch.addVisualCue) {
+    const vc = patch.addVisualCue;
+    const s = Math.max(0, Math.min(next.durationMs - 600, Math.round(vc.startMs)));
+    const e = Math.max(s + 900, Math.min(next.durationMs, Math.round(vc.endMs)));
+    next.visualCues = [
+      ...(next.visualCues ?? []),
+      {
+        id: `vc_cmd_${Date.now().toString(36)}`,
+        type: vc.type,
+        startMs: s,
+        endMs: e,
+        headline: vc.headline.slice(0, 60),
+        sublabel: (vc.sublabel ?? "").slice(0, 120),
+        accentColor: next.blueprint.captions.colors.active,
+        layout: vc.layout ?? (vc.type === "concept-card" ? "top-card" : "fullscreen"),
+        ...(vc.graphic ? { graphic: vc.graphic } : {}),
+      },
+    ].sort((a, b) => a.startMs - b.startMs);
+  }
   if (
     typeof patch.sfxEnabled === "boolean" ||
     typeof patch.wordSfxEnabled === "boolean" ||
+    typeof patch.zoomOutClickEnabled === "boolean" ||
     typeof patch.sfxGainDb === "number"
   ) {
     next.sfxEvents = next.blueprint.audio.enableSfx
@@ -231,6 +261,9 @@ export function applyEDLPatch(
     if (typeof c.fontSizePx === "number") {
       next.blueprint.captions.fontSizePx = Math.min(120, Math.max(32, c.fontSizePx));
     }
+    if (typeof c.fontWeight === "number") {
+      next.blueprint.captions.fontWeight = Math.min(900, Math.max(400, c.fontWeight));
+    }
     if (typeof c.uppercase === "boolean") next.blueprint.captions.uppercase = c.uppercase;
     if (typeof c.wordsPerLine === "number") {
       next.blueprint.captions.wordsPerLine = Math.min(7, Math.max(1, c.wordsPerLine));
@@ -238,6 +271,10 @@ export function applyEDLPatch(
     if (typeof c.positionYPercent === "number") {
       next.blueprint.captions.positionYPercent = clampSafePositionY(c.positionYPercent);
     }
+    if (typeof c.strokePx === "number") {
+      next.blueprint.captions.strokePx = Math.min(12, Math.max(0, c.strokePx));
+    }
+    if (typeof c.shadow === "boolean") next.blueprint.captions.shadow = c.shadow;
     if (c.activeColor) next.blueprint.captions.colors.active = c.activeColor;
     if (c.baseColor) next.blueprint.captions.colors.base = c.baseColor;
     if (c.emphasisColor) next.blueprint.captions.colors.emphasis = c.emphasisColor;
@@ -256,25 +293,63 @@ export function applyEDLPatch(
   }
 
   if (patch.zoom) {
+    let zoomChanged = false;
     if (patch.zoom.mode === "remove_all") {
       next.zoomEvents = [];
+      zoomChanged = true;
+    } else if (patch.zoom.mode === "keep_hook_only") {
+      next.zoomEvents = next.zoomEvents.slice(0, 1).map((z) => ({
+        ...z,
+        easing: patch.zoom?.easing ?? "snap-punch",
+      }));
+      zoomChanged = true;
+    } else if (patch.zoom.mode === "add_at" && typeof patch.zoom.atMs === "number") {
+      const startMs = Math.max(0, Math.min(next.durationMs - 800, Math.round(patch.zoom.atMs)));
+      const dur = Math.round(patch.zoom.durationMs ?? 2400);
+      const endMs = Math.min(next.durationMs - 100, startMs + dur);
+      if (endMs > startMs + 500) {
+        next.zoomEvents = [
+          ...next.zoomEvents,
+          {
+            id: `z_cmd_${Date.now().toString(36)}`,
+            startMs,
+            endMs,
+            scale: Math.min(1.3, Math.max(1.08, patch.zoom.punchInScale ?? next.blueprint.camera.punchInScale)),
+            easing: patch.zoom.easing ?? "snap-punch",
+            reason: "user_command",
+          },
+        ].sort((a, b) => a.startMs - b.startMs);
+        zoomChanged = true;
+      }
     } else if (patch.zoom.mode === "calmer") {
       next.zoomEvents = next.zoomEvents.map((z) => ({
         ...z,
         scale: Math.max(1.04, Number((1 + (z.scale - 1) * 0.55).toFixed(3))),
         easing: "ease-in-out",
       }));
+      zoomChanged = true;
     } else if (patch.zoom.mode === "punchier") {
       next.zoomEvents = next.zoomEvents.map((z) => ({
         ...z,
         scale: Math.min(1.28, Number((1 + (z.scale - 1) * 1.35).toFixed(3))),
         easing: "snap-punch",
       }));
+      zoomChanged = true;
     }
-    if (typeof patch.zoom.punchInScale === "number") {
+    if (patch.zoom.easing && patch.zoom.mode === "keep") {
+      next.zoomEvents = next.zoomEvents.map((z) => ({ ...z, easing: patch.zoom!.easing! }));
+      zoomChanged = true;
+    }
+    if (typeof patch.zoom.punchInScale === "number" && patch.zoom.mode !== "add_at") {
       const clamped = Math.min(1.35, Math.max(1.0, patch.zoom.punchInScale));
       next.blueprint.camera.punchInScale = clamped;
       next.zoomEvents = next.zoomEvents.map((z) => ({ ...z, scale: clamped }));
+      zoomChanged = true;
+    }
+    if (zoomChanged) {
+      next.sfxEvents = next.blueprint.audio.enableSfx
+        ? planSfxEvents(next.zoomEvents, next.blueprint, next.captionWords)
+        : [];
     }
   }
 

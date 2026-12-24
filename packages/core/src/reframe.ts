@@ -88,13 +88,13 @@ async function createTinyReframeProxy(
     durationSec.toFixed(3),
     "-an",
     "-vf",
-    "fps=2,scale=320:-2",
+    "fps=2,scale=480:-2",
     "-c:v",
     "libx264",
     "-preset",
     "ultrafast",
     "-crf",
-    "34",
+    "28",
     "-pix_fmt",
     "yuv420p",
     outPath,
@@ -163,10 +163,14 @@ export async function analyzeReframeTrack(opts: {
     }
 
     if (!res.ok) {
+      console.warn(
+        `[Lexic Reframe] Worker returned HTTP ${res.status} (${remote ? "remote /reframe-upload" : "local /reframe"}) — falling back to center crop.`,
+      );
       return [{ timelineMs: 0, cx: 0.5, cy: 0.36 }];
     }
 
     const data = (await res.json()) as {
+      detector?: string;
       keyframes?: Array<{ timeline_ms: number; cx: number; cy: number }>;
     };
     const raw: ReframeKeyframe[] = (data.keyframes ?? []).map((k) => ({
@@ -175,9 +179,15 @@ export async function analyzeReframeTrack(opts: {
       cy: k.cy,
     }));
     const smoothed = smoothReframeTrack(raw);
+    console.info(
+      `[Lexic Reframe] detector=${data.detector ?? "unknown"} raw=${raw.length} smoothed=${smoothed.length}`,
+    );
     return smoothed.length > 0 ? smoothed : [{ timelineMs: 0, cx: 0.5, cy: 0.36 }];
-  } catch {
-    // Graceful fallback when optional Python CV sidecar isn't running
+  } catch (err) {
+    console.warn(
+      "[Lexic Reframe] Failed — falling back to center crop:",
+      err instanceof Error ? err.message : err,
+    );
     return [{ timelineMs: 0, cx: 0.5, cy: 0.36 }];
   } finally {
     if (timer) clearTimeout(timer);

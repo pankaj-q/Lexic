@@ -1,13 +1,20 @@
 import type { LexicConfig } from "../config.js";
 
+export interface LLMImagePart {
+  mimeType: string;
+  base64: string;
+}
+
 export interface LLMJsonRequest {
   system: string;
   user: string;
   temperature?: number;
+  images?: LLMImagePart[];
 }
 
 export interface LLMClient {
   name: string;
+  supportsVision?: boolean;
   completeJson(req: LLMJsonRequest): Promise<unknown>;
 }
 
@@ -29,6 +36,7 @@ function extractJsonObject(raw: string): unknown {
 
 class GeminiLLMClient implements LLMClient {
   name: string;
+  supportsVision = true;
   constructor(
     private readonly apiKey: string,
     private readonly model = "gemini-2.5-flash",
@@ -38,16 +46,24 @@ class GeminiLLMClient implements LLMClient {
 
   async completeJson(req: LLMJsonRequest): Promise<unknown> {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.model)}:generateContent`;
+    const userParts: Array<
+      { text: string } | { inlineData: { mimeType: string; data: string } }
+    > = [{ text: req.user }];
+    for (const img of req.images ?? []) {
+      userParts.push({
+        inlineData: { mimeType: img.mimeType, data: img.base64 },
+      });
+    }
     const res = await fetch(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "x-goog-api-key": this.apiKey,
       },
-      signal: AbortSignal.timeout(45_000),
+      signal: AbortSignal.timeout(req.images?.length ? 60_000 : 45_000),
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: req.system }] },
-        contents: [{ role: "user", parts: [{ text: req.user }] }],
+        contents: [{ role: "user", parts: userParts }],
         generationConfig: {
           temperature: req.temperature ?? 0.3,
           responseMimeType: "application/json",
@@ -67,6 +83,7 @@ class GeminiLLMClient implements LLMClient {
 
 class OpenAICompatLLMClient implements LLMClient {
   name: string;
+  supportsVision: boolean;
   constructor(
     private readonly baseUrl: string,
     private readonly apiKey: string,
@@ -74,24 +91,35 @@ class OpenAICompatLLMClient implements LLMClient {
     label: string,
   ) {
     this.name = `${label}:${model}`;
+    this.supportsVision = label !== "groq" || /vision|scout|maverick/i.test(model);
   }
 
   async completeJson(req: LLMJsonRequest): Promise<unknown> {
     const endpoint = `${this.baseUrl.replace(/\/$/, "")}/chat/completions`;
+    const useImages = this.supportsVision && Boolean(req.images?.length);
+    const userContent = useImages
+      ? [
+          { type: "text", text: req.user },
+          ...(req.images ?? []).map((img) => ({
+            type: "image_url",
+            image_url: { url: `data:${img.mimeType};base64,${img.base64}` },
+          })),
+        ]
+      : req.user;
     const res = await fetch(endpoint, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${this.apiKey}`,
       },
-      signal: AbortSignal.timeout(45_000),
+      signal: AbortSignal.timeout(useImages ? 60_000 : 45_000),
       body: JSON.stringify({
         model: this.model,
         temperature: req.temperature ?? 0.3,
         response_format: { type: "json_object" },
         messages: [
           { role: "system", content: req.system },
-          { role: "user", content: req.user },
+          { role: "user", content: userContent },
         ],
       }),
     });

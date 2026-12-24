@@ -203,17 +203,18 @@ describe("@lexic/core phase 2 features", () => {
     assert.ok(smoothed[1]!.cx > 0.55 && smoothed[1]!.cx < 0.72);
   });
 
-  it("plans subtle SFX events matching blueprint toggle", () => {
+  it("plans subtle zoom-in + clicky zoom-out SFX events matching blueprint toggle", () => {
     const bp = getPreset("bold-viral");
     const sfx = planSfxEvents(
       [
-        { id: "z1", startMs: 1200, endMs: 3800, scale: 1.18, easing: "spring", reason: "hook" },
+        { id: "z1", startMs: 1200, endMs: 3800, scale: 1.18, easing: "snap-punch", reason: "hook" },
         { id: "z2", startMs: 9000, endMs: 12000, scale: 1.1, easing: "ease-in-out", reason: "push" },
       ],
       bp,
     );
-    assert.equal(sfx.length, 2);
-    assert.equal(sfx[0]?.type, "whoosh");
+    assert.equal(sfx.length, 4);
+    assert.equal(sfx[0]?.type, "impact_soft");
+    assert.ok(["click", "tick", "shutter"].includes(sfx[1]!.type));
 
     bp.audio.enableSfx = false;
     assert.equal(planSfxEvents([], bp).length, 0);
@@ -261,7 +262,7 @@ describe("@lexic/core phase 3 reference style cloning", () => {
       },
     });
     assert.equal(bp.source.type, "reference_video");
-    assert.ok(bp.camera.zoomsPerMin >= 4);
+    assert.ok(bp.camera.zoomsPerMin >= 1.5 && bp.camera.zoomsPerMin <= 4);
     assert.equal(bp.color.preset, "warm-podcast");
     assert.equal(bp.audio.enableSfx, true);
   });

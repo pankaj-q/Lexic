@@ -40,6 +40,22 @@ export const VisualCueTypeSchema = z.enum([
 ]);
 export type VisualCueType = z.infer<typeof VisualCueTypeSchema>;
 
+export const ConceptGraphicIdSchema = z.enum([
+  "cloud",
+  "ai-brain",
+  "search",
+  "code",
+  "chart-up",
+  "rocket",
+  "shield",
+  "video",
+  "bolt",
+  "globe",
+  "warning",
+  "idea",
+]);
+export type ConceptGraphicId = z.infer<typeof ConceptGraphicIdSchema>;
+
 export const VisualCueSchema = z.object({
   id: z.string().min(1),
   type: VisualCueTypeSchema,
@@ -49,6 +65,7 @@ export const VisualCueSchema = z.object({
   sublabel: z.string().max(120).optional().default(""),
   accentColor: z.string().optional(),
   layout: z.enum(["fullscreen", "top-card"]).default("fullscreen"),
+  graphic: ConceptGraphicIdSchema.optional(),
   imageId: z.string().optional(),
   imageUrl: z.string().optional(),
   stockQuery: z.string().max(80).optional(),
@@ -196,6 +213,7 @@ export const StyleBlueprintSchema = z.object({
     voiceCleanup: VoiceCleanupSchema.default("light"),
     enableSfx: z.boolean().default(true),
     enableWordSfx: z.boolean().default(true),
+    enableZoomOutClick: z.boolean().default(true),
     sfxGainDb: z.number().min(-30).max(-4).default(-14),
   }),
 });
@@ -256,6 +274,8 @@ export const ClipEDLSchema = z.object({
   blueprint: StyleBlueprintSchema,
   durationMs: z.number().positive(),
   sourceVideoPath: z.string().min(1),
+  sourceWidth: z.number().int().positive().optional(),
+  sourceHeight: z.number().int().positive().optional(),
   previewVideoUrl: z.string().optional(),
   renderedVideoPath: z.string().optional(),
   renderedVideoUrl: z.string().optional(),
@@ -311,9 +331,12 @@ export const EDLPatchSchema = z.object({
     .object({
       enabled: z.boolean().optional(),
       fontSizePx: z.number().int().min(32).max(120).optional(),
+      fontWeight: z.number().int().min(400).max(900).optional(),
       uppercase: z.boolean().optional(),
       wordsPerLine: z.number().int().min(1).max(7).optional(),
       positionYPercent: z.number().min(20).max(78).optional(),
+      strokePx: z.number().min(0).max(12).optional(),
+      shadow: z.boolean().optional(),
       activeColor: SafeCssColorSchema.optional(),
       baseColor: SafeCssColorSchema.optional(),
       emphasisColor: SafeCssColorSchema.optional(),
@@ -323,19 +346,37 @@ export const EDLPatchSchema = z.object({
     .optional(),
   zoom: z
     .object({
-      mode: z.enum(["remove_all", "calmer", "punchier", "keep"]).optional(),
+      mode: z
+        .enum(["remove_all", "keep_hook_only", "add_at", "calmer", "punchier", "keep"])
+        .optional(),
       punchInScale: z.number().min(1.0).max(1.35).optional(),
+      atMs: z.number().min(0).optional(),
+      durationMs: z.number().min(600).max(10000).optional(),
+      easing: ZoomEasingSchema.optional(),
     })
     .optional(),
   reframeMode: ReframeModeSchema.optional(),
   tightenSilence: z.boolean().optional(),
   sfxEnabled: z.boolean().optional(),
   wordSfxEnabled: z.boolean().optional(),
+  zoomOutClickEnabled: z.boolean().optional(),
   sfxGainDb: z.number().min(-30).max(-8).optional(),
   voiceCleanup: VoiceCleanupSchema.optional(),
   bottomGradient: z.boolean().optional(),
   filmGrain: z.boolean().optional(),
   visualsEnabled: z.boolean().optional(),
+  addVisualCue: z
+    .object({
+      type: VisualCueTypeSchema.default("concept-card"),
+      startMs: z.number().min(0),
+      endMs: z.number().positive(),
+      headline: z.string().min(1).max(48),
+      sublabel: z.string().max(100).optional(),
+      layout: z.enum(["fullscreen", "top-card"]).optional(),
+      graphic: ConceptGraphicIdSchema.optional(),
+    })
+    .optional(),
+  removeVisualCueAtMs: z.number().min(0).optional(),
   bgMode: BackgroundModeSchema.optional(),
   color: z
     .object({

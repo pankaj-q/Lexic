@@ -187,9 +187,13 @@ def run_reframe_on_file(
         mp_detector = None
 
     haar = None
+    haar_profile = None
     if mp_detector is None:
         haar = cv2.CascadeClassifier(
-            cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+            cv2.data.haarcascades + "haarcascade_frontalface_alt2.xml"
+        )
+        haar_profile = cv2.CascadeClassifier(
+            cv2.data.haarcascades + "haarcascade_profileface.xml"
         )
 
     keyframes = []
@@ -224,7 +228,13 @@ def run_reframe_on_file(
                     cy = float(box.ymin + box.height * 0.36)
             elif haar is not None:
                 gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-                boxes = haar.detectMultiScale(gray, 1.1, 4, minSize=(32, 32))
+                boxes = list(haar.detectMultiScale(gray, 1.08, 4, minSize=(28, 28)))
+                if len(boxes) == 0 and haar_profile is not None:
+                    boxes = list(haar_profile.detectMultiScale(gray, 1.08, 3, minSize=(28, 28)))
+                if len(boxes) == 0 and haar_profile is not None:
+                    flipped = cv2.flip(gray, 1)
+                    f_boxes = haar_profile.detectMultiScale(flipped, 1.08, 3, minSize=(28, 28))
+                    boxes = [(w - x - bw, y, bw, bh) for (x, y, bw, bh) in f_boxes]
                 faces_found = len(boxes)
                 if faces_found > 0:
                     x, y, bw, bh = max(boxes, key=lambda b: b[2] * b[3])
@@ -278,10 +288,7 @@ async def reframe_upload(video: UploadFile = File(...)):
         return run_reframe_on_file(Path(tmp.name), 0, 0, 500)
 
 
-@app.post("/analyze-style", dependencies=[Depends(verify_worker_key)])
-def analyze_style(req: StyleAnalyzeRequest):
-    path = resolve_allowed_video(req.video_path)
-
+def run_analyze_style_on_file(path: Path, max_seconds: int = 45):
     try:
         import cv2  # type: ignore
         import numpy as np  # type: ignore
@@ -296,7 +303,7 @@ def analyze_style(req: StyleAnalyzeRequest):
         raise HTTPException(status_code=400, detail="Could not open reference video.")
 
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
-    max_sec = max(1, min(90, req.max_seconds))
+    max_sec = max(1, min(90, max_seconds))
     max_frames = int(min(max(30, max_sec * fps), cap.get(cv2.CAP_PROP_FRAME_COUNT) or 900))
     step = max(1, int(fps // 3))
 
@@ -348,6 +355,32 @@ def analyze_style(req: StyleAnalyzeRequest):
         "warmth": round(float(np.mean(warmth_vals)) if warmth_vals else 0.0, 3),
         "motion_energy": round(motion_energy, 3),
     }
+
+
+@app.post("/analyze-style", dependencies=[Depends(verify_worker_key)])
+def analyze_style(req: StyleAnalyzeRequest):
+    path = resolve_allowed_video(req.video_path)
+    return run_analyze_style_on_file(path, req.max_seconds)
+
+
+@app.post("/analyze-style-upload", dependencies=[Depends(verify_worker_key)])
+async def analyze_style_upload(video: UploadFile = File(...)):
+    suffix = Path(video.filename or "ref.mp4").suffix.lower() or ".mp4"
+    if suffix not in ALLOWED_VIDEO_EXTS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported video format '{suffix}'.",
+        )
+    data = await video.read(MAX_PROXY_UPLOAD_BYTES + 1)
+    if len(data) == 0:
+        raise HTTPException(status_code=400, detail="Empty reference proxy.")
+    if len(data) > MAX_PROXY_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Reference proxy exceeds 25 MB limit.")
+
+    with tempfile.NamedTemporaryFile(suffix=suffix, delete=True) as tmp:
+        tmp.write(data)
+        tmp.flush()
+        return run_analyze_style_on_file(Path(tmp.name), 45)
 
 
 @app.post("/segment-video", dependencies=[Depends(verify_worker_key)])
