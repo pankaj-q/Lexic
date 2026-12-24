@@ -537,10 +537,10 @@ export async function extractReferenceStyle(opts: {
       const raw = await opts.llm.completeJson({
         system: `You are Lexic's senior video editor cloning a REFERENCE SHORT VIDEO with surgical precision.
 ${keyframes.length > 0 ? `You are given ${keyframes.length} real keyframes sampled across the reference video. Visually inspect them carefully:` : "Analyze the measured metrics carefully:"}
-- Exact **caption highlight/active color**, base text color, emphasis color, outline color, and whether captions sit inside a dark/colored **pill box** (`captionPillBg`).
-- Exact **caption font size** (36–96px on a 1080×1920 canvas), **weight**, **stroke**, **vertical position** (`positionYPercent`: 28=upper, 50=center, 70=lower-third), **uppercase vs sentence case**, and **words per line** (1–6).
-- Exact **framing** (`active-speaker` single talking head, `podcast-split` stacked 2-speaker, or `center`).
-- Exact **zoom restraint** (`zoomsPerMin`: keep 0–4 max! Only recommend punchy zooms when the reference actually uses zoom cuts — never spam zooms).
+- Exact **caption highlight/active color**, base text color, emphasis color, outline color, and whether captions sit inside a dark/colored **pill box** (captionPillBg).
+- Exact **caption font size** (36–96px on a 1080×1920 canvas), **weight**, **stroke**, **vertical position** (positionYPercent: 28=upper, 50=center, 70=lower-third), **uppercase vs sentence case**, and **words per line** (1–6).
+- Exact **framing** ("active-speaker" single talking head, "podcast-split" stacked 2-speaker, or "center").
+- Exact **zoom restraint** (zoomsPerMin: keep 0–4 max! Only recommend punchy zooms when the reference actually uses zoom cuts — never spam zooms).
 - Exact **film grain**, **vignette**, and **SFX restraint**.
 
 Return STRICT JSON matching:
